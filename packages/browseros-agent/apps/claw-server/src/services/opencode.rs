@@ -558,8 +558,16 @@ mod config_tests {
     }
 
     #[test]
-    fn runtime_config_pins_the_free_default_model() {
-        let model = crate::services::opencode_assistant::OpenCodeModelRef {
+    fn no_default_model_is_pinned_without_a_free_choice() {
+        let doc = runtime_config_document(None, None);
+        assert!(
+            doc.get("model").is_none(),
+            "auxiliary agents must not inherit an unpinned paid model"
+        );
+    }
+
+    #[test]
+    fn runtime_config_pins_the_free_default_model() {        let model = crate::services::opencode_assistant::OpenCodeModelRef {
             id: "subq-savant-1.4-free".to_string(),
             provider_id: "opencode-go".to_string(),
             variant: None,
