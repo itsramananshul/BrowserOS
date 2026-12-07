@@ -241,6 +241,24 @@ async fn run_agent_inner(
         .assistant_client(&state.config)
         .await
         .map_err(|e| e.to_string())?;
+    // OpenCode connects to the BrowserOS MCP server asynchronously after serve
+    // starts. Creating the session before its tool catalog is ready leaves the
+    // model without browser tools, so wait for the connection first.
+    for _ in 0..40 {
+        match client.mcp_status().await {
+            Ok(list) => {
+                if let Some((_, status)) =
+                    list.iter().find(|(name, _)| name == "browseros")
+                {
+                    if status == "connected" {
+                        break;
+                    }
+                }
+            }
+            Err(_) => {}
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
     let settings = state.assistant_settings.get().await;
     let model = match default_model(state, model).await {
         Ok(model) => model,

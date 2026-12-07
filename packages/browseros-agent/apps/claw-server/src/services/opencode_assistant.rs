@@ -420,6 +420,36 @@ impl OpenCodeAssistantClient {
         self.parse_json(resp, "list opencode providers").await
     }
 
+    /// MCP server names paired with their connection status.
+    pub async fn mcp_status(&self) -> AppResult<Vec<(String, String)>> {
+        let resp = self
+            .http
+            .get(self.url("/api/mcp"))
+            .headers(self.headers()?)
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("list opencode mcp servers: {e}")))?;
+        let value: Value = self.parse_json(resp, "list opencode mcp servers").await?;
+        let items = value
+            .get("data")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        Ok(items
+            .into_iter()
+            .filter_map(|item| {
+                let name = item.get("name")?.as_str()?.to_string();
+                let status = item
+                    .get("status")
+                    .and_then(|s| s.get("status"))
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+                Some((name, status))
+            })
+            .collect())
+    }
+
     // ---------------------------------------------------------------------
     // Event streaming
     // ---------------------------------------------------------------------

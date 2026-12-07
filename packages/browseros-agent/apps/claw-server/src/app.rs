@@ -94,6 +94,8 @@ pub struct AppState {
     pub assistant_settings: Arc<crate::services::assistant_settings::AssistantSettingsStore>,
     /// Multi-agent registry and per-agent runtime handles.
     pub agents: Arc<crate::services::orchestrator::AgentRegistry>,
+    /// Local-first personal memory (structured + searchable).
+    pub memory: Arc<crate::db::memory::MemoryStore>,
     /// Where a release build reads whether ultrafast is on sale; `None` sells without asking.
     pub plan_offer: Option<crate::services::plan_offer::FlagSource>,
     pub shutdown: ShutdownHandle,
@@ -164,6 +166,7 @@ impl AppState {
         let targets = TargetBindings::load(store.clone()).await?;
         let database = Database::open(config.browserclaw_dir.join(DATABASE_FILENAME)).await?;
         let migration = database.migration_outcome().clone();
+        let memory = Arc::new(crate::db::memory::MemoryStore::new(database.clone()).await?);
         let audit_log = Arc::new(AuditLog::new(database.clone()));
         let audit_settings = Arc::new(
             crate::services::audit_settings::AuditSettingsStore::new(&config.browserclaw_dir).await,
@@ -406,6 +409,7 @@ impl AppState {
             opencode,
             assistant_settings,
             agents,
+            memory,
             plan_offer: None,
             shutdown,
             migration,

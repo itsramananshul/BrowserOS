@@ -1,8 +1,8 @@
 ﻿# Progress
 
 ## Current phase
-Phase 3 (multi-agent orchestration) — core flow verified end-to-end. Memory and
-remote access are next.
+Phase 4 (memory + persistence) — implemented and verified across restarts.
+Phase 5 (remote phone access) is next.
 
 ## Completed
 
@@ -96,6 +96,17 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 - Verified with a live planner + 2 agents + synthesis using the pinned free
   model (see evidence below).
 
+### Phase 4 — personal memory and persistence
+- `db/memory.rs`: SQLite-backed structured memory with kinds, source
+  attribution, user-confirmed vs inferred, pinning, search, update, soft delete,
+  export/import. Created idempotently at startup in the existing database.
+- Assistant turns retrieve relevant memories (pinned + keyword match) and wrap
+  them in a `<memory>` block; explicit "remember ..." statements are persisted
+  before the model call.
+- Memory UI at `/memory`: add, search, edit, delete, export JSON, import JSON.
+- Verified across a real restart: memory survived, was injected into a new
+  conversation, and disappeared from prompts after deletion.
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
@@ -130,20 +141,37 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
     `completed` and returned a combined answer that flagged the unverified
     part, instead of pretending the page had been read.
   - Hitting `Browser.getTabs`/`Browser.createTab` failed on plain headless
-    Chrome: these are BrowserOS Chromium calls, so real tab-group automation
-    must be validated in a BrowserOS build (documented limitation).
+    Chrome: these are BrowserOS Chromium calls, so that run only proved
+    orchestration, not browser actions.
+- Memory (server 9210, then restarted):
+  - "Please remember that I prefer concise answers with prices in AUD." created
+    one `instruction` memory with `userConfirmed: true`.
+  - After a full server restart, `GET /memory` still returned it.
+  - A new conversation's stored user message contained the `<memory>` block with
+    that preference.
+  - After delete, the next conversation's user message had no `<memory>` block.
+- Real browser validation against the installed BrowserOS neo
+  (BrowserClaw 0.0.104, browser 0.52.1.1, CDP 9110, server 9211):
+  - Our server pointed at CDP 9110 reported `browser.connected: true`.
+  - Agent "Example read" opened `https://example.com` in a real tab, read the
+    DOM, reported "Example Domain" and the actual first paragraph, and closed
+    the tab.
+  - Parallel task: both agents opened/read different pages in the live browser
+    (the `example.org` agent returned the real paragraph text). One early run
+    exposed a race where a second agent started before its MCP tool catalog was
+    ready; the runner now waits for `browseros` MCP status `connected` before
+    creating the session.
 
 ## Known gaps / next
-- Browser actions (navigate/click/type) could not be exercised in this
-  environment: plain Chrome lacks BrowserOS CDP calls (`Browser.getTabs`,
-  `Browser.createTab`). Validation requires a built BrowserOS Chromium.
 - Live tool activity shows the tool call without its name: OpenCode's
   `session.tool.called` event omits the name. Read it from
   `session.tool.input.started` or history next.
+- Tab-group or window isolation is provided by separate MCP sessions, but a
+  scripted assertion that agent A cannot see agent B's tabs is still to add.
 - Tab context attach works (active page/selection) but multi-tab selection is
   not wired.
 - Message edit/resend and regenerate are basic (prefill + re-ask).
-- Memory, remote gateway/PWA and audits are not started.
+- Remote gateway/PWA and audit hardening are not started.
 - OpenAPI contract entries + generated TS DTOs for the new routes: pending.
 - Assistant sessions run from the user's OpenCode data directory (needed for
   providers); they are directory-filtered in the UI. A dedicated profile is

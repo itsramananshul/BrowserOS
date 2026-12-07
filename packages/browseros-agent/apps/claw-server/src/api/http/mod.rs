@@ -96,6 +96,22 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/api/v1/assistant/models", get(assistant::models))
         .route(
+            "/api/v1/assistant/memory",
+            get(assistant::memory_list).post(assistant::memory_add),
+        )
+        .route(
+            "/api/v1/assistant/memory/export",
+            get(assistant::memory_export),
+        )
+        .route(
+            "/api/v1/assistant/memory/import",
+            post(assistant::memory_import),
+        )
+        .route(
+            "/api/v1/assistant/memory/{memory_id}",
+            put(assistant::memory_update).delete(assistant::memory_delete),
+        )
+        .route(
             "/api/v1/assistant/agents",
             get(agents::list).post(agents::spawn),
         )

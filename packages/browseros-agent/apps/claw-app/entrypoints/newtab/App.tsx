@@ -9,6 +9,7 @@ import { TaskRun } from '@/screens/assistant/TaskRun'
 import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
 import { Mcp } from '@/screens/mcp/Mcp'
+import { Memory } from '@/screens/memory/Memory'
 import { Pro } from '@/screens/pro/Pro'
 import { Settings } from '@/screens/settings/Settings'
 import { SkillDetail } from '@/screens/skills/SkillDetail'
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/assistant" element={<Assistant />} />
           <Route path="/assistant/:sessionId" element={<Assistant />} />
           <Route path="/assistant/tasks/:taskId" element={<TaskRun />} />
+          <Route path="/memory" element={<Memory />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route
             path="/diagnostics"
