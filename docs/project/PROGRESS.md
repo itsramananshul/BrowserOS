@@ -288,6 +288,15 @@ the installed app in `AppData\Local\BrowserClaw`.
     answered in 2–5 ms at every poll.
   - context and launch failures that used to leave an agent `running` are
     present in the orchestrator's persisted state; see #12.
+  - rerun on 2026-12-07 after OpenCode retired its own default model
+    (`z-ai/glm-5.3`, end-of-life 2026-10-28): agents with no configured model
+    previously inherited that dead default and all three failed. The server now
+    resolves a free, tool-capable catalog model when no default is configured
+    (retrying while the catalog warms up), in both agent spawn and assistant
+    session creation. The rerun spawned three agents → 201 `queued`, all three
+    `completed` separately (`SAW_2_RUNNING_CONCURRENTLY true`,
+    `PERSONAL_UNCHANGED true`);
+    only the agents' own tabs were added.
 
 - **Model visibility:** the picker no longer hides paid models. It lists every
   discovered model with its price badge; when free-only is on, paid entries are
