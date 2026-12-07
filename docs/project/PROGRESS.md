@@ -1,4 +1,4 @@
-﻿# Progress
+# Progress
 
 ## Current phase
 Phase 6 (stability and release preparation) — all V1 feature areas now exist;
@@ -167,7 +167,7 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 | 6 | Persistent memory | PASS (restart, retrieval, delete) |
 | 7 | Conversation persistence | PARTIAL (OpenCode history survives restart; UI restore not re-tested) |
 | 8 | Remote phone control | PASS (pairing + conversation through gateway; PWA served) |
-| 9 | Remote approval | NOT RUN (gateway proxies approvals; not exercised) |
+| 9 | Remote approval | PASS (real `browseros_act` request approved via the phone gateway) |
 | 10 | Free-only execution | PASS (paid model 409; free pinned) |
 | 11 | Security | PARTIAL (gateway/path/token tests pass; injection suite not run) |
 | 12 | Failure recovery | PARTIAL (agent cancel/restart state handled; runtime kill not re-run) |
@@ -261,3 +261,11 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 3. Phase 4: memory (SQLite + FTS), conversation search, restart recovery.
 4. Phase 5: authenticated remote gateway + responsive PWA + pairing.
 5. Add contract DTOs/codegen and security/audit tests.
+
+- Remote approval (test 9), server 9212 + browser CDP 9110 + gateway 9410:
+  - configured `browseros_act` to `ask` (`CLAW_AGENT_APPROVALS=1`)
+  - agent opened example.com and requested approval to click `Learn more`
+    (`permission.asked`, action `browseros_act`, page 10, ref e1)
+  - the request was visible through the paired remote gateway
+  - approving `once` through the gateway resumed the agent, which clicked the
+    link and returned `https://www.iana.org/help/example-domains`
