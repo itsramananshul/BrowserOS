@@ -21,11 +21,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from '@/components/ai-elements/message'
+import { MessageResponse } from '@/components/ai-elements/message'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -241,31 +237,36 @@ function ToolRow({
   const [open, setOpen] = useState(false)
   const running = status === 'running'
   return (
-    <div className="rounded-md border border-border/70 bg-muted/30">
+    <div className="overflow-hidden rounded-lg border border-border/70 bg-card/70">
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
       >
         {running ? (
           <Loader2 aria-hidden className="size-3.5 animate-spin text-primary" />
         ) : error ? (
           <CircleAlert aria-hidden className="size-3.5 text-destructive" />
         ) : (
-          <Check aria-hidden className="size-3.5 text-emerald-600" />
+          <Check aria-hidden className="size-3.5 text-green" />
         )}
-        <Wrench aria-hidden className="size-3.5 text-ink-2" />
-        <span className="font-mono text-[11px]">{name}</span>
-        <span className="ml-auto text-[10px] text-ink-2">
+        <Wrench aria-hidden className="size-3.5 text-ink-3" />
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
+          {name}
+        </span>
+        <span className="text-[10px] text-ink-3">
           {running ? 'running' : error ? 'failed' : 'done'}
         </span>
         <ChevronDown
           aria-hidden
-          className={cn('size-3.5 transition-transform', open && 'rotate-180')}
+          className={cn(
+            'size-3.5 text-ink-3 transition-transform',
+            open && 'rotate-180',
+          )}
         />
       </button>
       {open ? (
-        <div className="border-border/70 border-t px-2.5 py-2">
+        <div className="border-border/70 border-t bg-background/60 px-3 py-2">
           {input ? (
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-ink-2">
               {JSON.stringify(input, null, 2)}
@@ -296,28 +297,34 @@ function MessageBubble({
 }) {
   if (message.role === 'user') {
     return (
-      <Message from="user">
-        <MessageContent>
-          <p className="whitespace-pre-wrap">{message.text}</p>
-        </MessageContent>
+      <div className="flex w-full flex-col items-end gap-1">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-foreground text-sm shadow-xs">
+          <p className="whitespace-pre-wrap break-words">{message.text}</p>
+        </div>
         {onEdit ? (
           <button
             type="button"
             onClick={() => onEdit(message.text)}
-            className="ml-auto inline-flex items-center gap-1 text-[11px] text-ink-2 hover:text-ink"
+            className="inline-flex items-center gap-1 text-[11px] text-ink-3 hover:text-ink"
           >
             <Pencil aria-hidden className="size-3" />
             Edit
           </button>
         ) : null}
-      </Message>
+      </div>
     )
   }
   return (
-    <Message from="assistant">
-      <MessageContent>
+    <div className="flex w-full items-start gap-3">
+      <div
+        aria-hidden
+        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10"
+      >
+        <Sparkles className="size-3.5 text-primary" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 break-words text-sm">
         {message.reasoning ? (
-          <details className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+          <details className="rounded-lg border border-border/60 bg-card/60 px-3 py-2">
             <summary className="cursor-pointer text-ink-2 text-xs">
               Reasoning
             </summary>
@@ -344,20 +351,23 @@ function MessageBubble({
           <MessageResponse>{message.text}</MessageResponse>
         ) : null}
         {message.error ? (
-          <p className="text-destructive text-xs">{message.error}</p>
+          <p className="flex items-start gap-1.5 text-destructive text-xs">
+            <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{message.error}</span>
+          </p>
         ) : null}
         {onRetry ? (
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex w-fit items-center gap-1 text-[11px] text-ink-2 hover:text-ink"
+            className="inline-flex w-fit items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] text-ink-2 transition-colors hover:bg-muted hover:text-ink"
           >
             <RotateCcw aria-hidden className="size-3" />
             Regenerate
           </button>
         ) : null}
-      </MessageContent>
-    </Message>
+      </div>
+    </div>
   )
 }
 
@@ -577,20 +587,31 @@ export function AssistantChat({
   const lastUser = [...allMessages].reverse().find((m) => m.role === 'user')
   const lastMessage = allMessages[allMessages.length - 1]
   const hasOutput = Boolean(liveText || liveReasoning || liveTools.length)
+  const isEmpty = allMessages.length === 0 && !hasOutput
   const streaming = status === 'streaming' || status === 'sending'
   const draftIsAgent = Boolean(input.trim()) && inferMode(input) === 'agent'
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col', className)}>
-      <header className="flex flex-wrap items-center gap-2 border-border border-b px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Sparkles aria-hidden className="size-3.5 text-primary" />
-          <span className="font-medium text-[13px]">Assistant</span>
+      <header className="flex flex-wrap items-center gap-2 border-border border-b px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden
+            className="flex size-6 items-center justify-center rounded-md bg-primary/10"
+          >
+            <Sparkles className="size-3.5 text-primary" />
+          </span>
+          <span className="font-semibold text-[13px] tracking-[-0.01em]">
+            Assistant
+          </span>
           {busy ? (
-            <span className="animate-pulse text-[11px] text-ink-2">
+            <span className="flex items-center gap-1.5 text-[11px] text-ink-3">
+              <span className="size-1.5 animate-pulse-dot rounded-full bg-primary" />
               working…
             </span>
-          ) : null}
+          ) : (
+            <span className="text-[11px] text-ink-3">ready</span>
+          )}
         </div>
         <div className="ml-auto flex items-center gap-2">
           <ModelPicker
@@ -616,220 +637,250 @@ export function AssistantChat({
         </div>
       </header>
 
-      <div
-        ref={scrollRef}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5"
-      >
-        {allMessages.length === 0 && !hasOutput ? (
-          <div className="m-auto max-w-md text-center">
-            <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-primary/10">
-              <Sparkles aria-hidden className="size-5 text-primary" />
-            </div>
-            <h2 className="font-semibold text-cyanotype-ink text-lg">
-              How can I help?
-            </h2>
-            <p className="mt-1 text-ink-2 text-sm">
-              Ask a question about the page, or tell me what to do. I answer
-              questions here and switch into browser work on my own when a task
-              needs it.
-            </p>
-            <div className="mt-4 flex flex-col gap-2">
-              {SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className="rounded-lg border border-border bg-background px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
-                  onClick={() => setInput(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {allMessages.map((message) => (
-          <MessageBubble
-            key={message.id}
-            message={message}
-            onEdit={
-              !busy && message.role === 'user'
-                ? (text) => setInput(text)
-                : undefined
-            }
-            onRetry={
-              !busy &&
-              message === lastMessage &&
-              message.role === 'assistant' &&
-              lastUser
-                ? () => void send(lastUser.text)
-                : undefined
-            }
-          />
-        ))}
-
-        {permissions.map((permission) => (
-          <PermissionCard
-            key={permission.id}
-            request={permission}
-            onRespond={(decision) => respondToPermission(permission, decision)}
-          />
-        ))}
-
-        {hasOutput ? (
-          <Message from="assistant">
-            <MessageContent>
-              {liveReasoning ? (
-                <details className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-                  <summary className="cursor-pointer text-ink-2 text-xs">
-                    Reasoning
-                  </summary>
-                  <p className="mt-2 whitespace-pre-wrap text-ink-2 text-xs">
-                    {liveReasoning}
-                  </p>
-                </details>
-              ) : null}
-              {liveTools.length > 0 ? (
-                <div className="flex flex-col gap-1.5">
-                  {liveTools.map((tool) => (
-                    <ToolRow
-                      key={tool.id}
-                      name={tool.name}
-                      status={tool.status}
-                      input={tool.input}
-                      output={tool.output}
-                      error={tool.error}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          className={cn(
+            'mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6',
+            isEmpty && 'min-h-full justify-center',
+          )}
+        >
+          {isEmpty ? (
+            <div className="m-auto w-full max-w-lg py-8 text-center">
+              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-card">
+                <Sparkles aria-hidden className="size-6" />
+              </div>
+              <h2 className="font-semibold text-2xl text-foreground tracking-[-0.02em]">
+                How can I help?
+              </h2>
+              <p className="mx-auto mt-2 max-w-md text-ink-2 text-sm leading-relaxed">
+                Ask a question about the page, or tell me what to do. I answer
+                questions here and switch into browser work on my own when a
+                task needs it.
+              </p>
+              <div className="mt-6 grid gap-2 text-left sm:grid-cols-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="group flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-3 text-[13px] text-ink shadow-xs transition-colors hover:border-primary/40 hover:bg-accent-tint sm:last:col-span-2"
+                    onClick={() => setInput(suggestion)}
+                  >
+                    <span className="min-w-0 flex-1">{suggestion}</span>
+                    <ChevronDown
+                      aria-hidden
+                      className="size-3.5 shrink-0 -rotate-90 text-ink-3 transition-colors group-hover:text-primary"
                     />
-                  ))}
-                </div>
-              ) : null}
-              {liveText ? (
-                <MessageResponse isAnimating={streaming}>
-                  {liveText}
-                </MessageResponse>
-              ) : null}
-            </MessageContent>
-          </Message>
-        ) : streaming ? (
-          <div className="flex items-center gap-2 text-ink-2 text-xs">
-            <Loader2 aria-hidden className="size-3.5 animate-spin" />
-            Thinking…
-          </div>
-        ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
-        {error || createError ? (
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive text-xs">
-            {error ?? createError}
-          </div>
-        ) : null}
+          {allMessages.map((message) => (
+            <MessageBubble
+              key={message.id}
+              message={message}
+              onEdit={
+                !busy && message.role === 'user'
+                  ? (text) => setInput(text)
+                  : undefined
+              }
+              onRetry={
+                !busy &&
+                message === lastMessage &&
+                message.role === 'assistant' &&
+                lastUser
+                  ? () => void send(lastUser.text)
+                  : undefined
+              }
+            />
+          ))}
+
+          {permissions.map((permission) => (
+            <PermissionCard
+              key={permission.id}
+              request={permission}
+              onRespond={(decision) =>
+                respondToPermission(permission, decision)
+              }
+            />
+          ))}
+
+          {hasOutput ? (
+            <div className="flex w-full items-start gap-3">
+              <div
+                aria-hidden
+                className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10"
+              >
+                <Sparkles className="size-3.5 text-primary" />
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-2 break-words text-sm">
+                {liveReasoning ? (
+                  <details className="rounded-lg border border-border/60 bg-card/60 px-3 py-2">
+                    <summary className="cursor-pointer text-ink-2 text-xs">
+                      Reasoning
+                    </summary>
+                    <p className="mt-2 whitespace-pre-wrap text-ink-2 text-xs">
+                      {liveReasoning}
+                    </p>
+                  </details>
+                ) : null}
+                {liveTools.length > 0 ? (
+                  <div className="flex flex-col gap-1.5">
+                    {liveTools.map((tool) => (
+                      <ToolRow
+                        key={tool.id}
+                        name={tool.name}
+                        status={tool.status}
+                        input={tool.input}
+                        output={tool.output}
+                        error={tool.error}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                {liveText ? (
+                  <MessageResponse isAnimating={streaming}>
+                    {liveText}
+                  </MessageResponse>
+                ) : null}
+              </div>
+            </div>
+          ) : streaming ? (
+            <div className="flex items-center gap-3 text-ink-2 text-xs">
+              <div
+                aria-hidden
+                className="flex size-6 items-center justify-center rounded-md bg-primary/10"
+              >
+                <Sparkles className="size-3.5 text-primary" />
+              </div>
+              <span className="flex items-center gap-1.5">
+                <Loader2 aria-hidden className="size-3.5 animate-spin" />
+                Thinking…
+              </span>
+            </div>
+          ) : null}
+
+          {error || createError ? (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-destructive text-xs">
+              <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+              <span className="min-w-0 break-words">
+                {error ?? createError}
+              </span>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="border-border border-t p-3">
-        {pageContext ? (
-          <button
-            type="button"
-            onClick={() => setAttachPage((attached) => !attached)}
-            className={cn(
-              'mb-2 flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors',
-              attachPage
-                ? 'border-primary/30 bg-primary/5 text-ink'
-                : 'border-border bg-transparent text-ink-2 hover:bg-muted',
-            )}
-          >
-            <Globe aria-hidden className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {pageContext.title || pageContext.url}
-            </span>
-            {pageContext.selectedText ? (
-              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                selection
-              </Badge>
-            ) : null}
-            <span className="shrink-0 font-medium">
-              {attachPage ? 'attached' : 'attach page'}
-            </span>
-          </button>
-        ) : null}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void submit()
-          }}
-          className="flex items-end gap-2"
-        >
-          <Textarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault()
-                void submit()
-              }
-            }}
-            placeholder="Ask about this page, or tell me what to do…"
-            rows={1}
-            className="max-h-40 min-h-10 resize-none"
-            disabled={creating}
-          />
-          {onDelegate ? (
-            <Button
+      <div className="border-border border-t bg-background/80 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="mx-auto w-full max-w-3xl">
+          {pageContext ? (
+            <button
               type="button"
-              size="icon"
-              variant="outline"
-              aria-label="Run with parallel agents"
-              title="Run with parallel agents"
-              disabled={busy || creating || delegating || !input.trim()}
-              onClick={async () => {
-                setDelegating(true)
-                try {
-                  await onDelegate(input.trim())
-                  setInput('')
-                } catch (err) {
-                  setCreateError(
-                    err instanceof Error ? err.message : String(err),
-                  )
-                } finally {
-                  setDelegating(false)
+              onClick={() => setAttachPage((attached) => !attached)}
+              className={cn(
+                'mb-2 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+                attachPage
+                  ? 'border-primary/30 bg-accent-tint text-ink'
+                  : 'border-border text-ink-3 hover:bg-muted hover:text-ink',
+              )}
+            >
+              <Globe aria-hidden className="size-3 shrink-0" />
+              <span className="min-w-0 truncate">
+                {pageContext.title || pageContext.url}
+              </span>
+              {pageContext.selectedText ? (
+                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                  selection
+                </Badge>
+              ) : null}
+              <span className="shrink-0 font-medium">
+                {attachPage ? 'attached' : 'attach page'}
+              </span>
+            </button>
+          ) : null}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void submit()
+            }}
+            className="flex items-end gap-1.5 rounded-xl border border-border bg-card p-2 shadow-xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+          >
+            <Textarea
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  void submit()
                 }
               }}
-              className={cn(!draftIsAgent && 'hidden')}
+              placeholder="Ask about this page, or tell me what to do…"
+              rows={1}
+              className="max-h-40 min-h-9 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0"
+              disabled={creating}
+            />
+            {onDelegate ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                aria-label="Run with parallel agents"
+                title="Run with parallel agents"
+                disabled={busy || creating || delegating || !input.trim()}
+                onClick={async () => {
+                  setDelegating(true)
+                  try {
+                    await onDelegate(input.trim())
+                    setInput('')
+                  } catch (err) {
+                    setCreateError(
+                      err instanceof Error ? err.message : String(err),
+                    )
+                  } finally {
+                    setDelegating(false)
+                  }
+                }}
+                className={cn('shrink-0 rounded-lg', !draftIsAgent && 'hidden')}
+              >
+                {delegating ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Users aria-hidden />
+                )}
+              </Button>
+            ) : null}
+            <Button
+              type="submit"
+              size="icon"
+              disabled={busy || creating || !input.trim()}
+              aria-label="Send"
+              className="shrink-0 rounded-lg"
             >
-              {delegating ? (
+              {creating || status === 'sending' ? (
                 <Loader2 className="animate-spin" />
               ) : (
-                <Users aria-hidden />
+                <Send aria-hidden />
               )}
             </Button>
-          ) : null}
-          <Button
-            type="submit"
-            size="icon"
-            disabled={busy || creating || !input.trim()}
-            aria-label="Send"
-          >
-            {creating || status === 'sending' ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              <Send aria-hidden />
-            )}
-          </Button>
-        </form>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-2">
-          <span>
-            {busy && lastMode === 'agent'
-              ? 'Working in its own tabs; sensitive actions ask first.'
-              : 'Questions stay read-only. Tasks switch to a browser agent automatically.'}
-          </span>
-          {settingsFreeOnly ? (
-            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-              free-only
-            </Badge>
-          ) : null}
-          {!compact ? (
-            <span className="ml-auto hidden sm:inline">
-              Enter to send · Shift+Enter for a new line
+          </form>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
+            <span>
+              {busy && lastMode === 'agent'
+                ? 'Working in its own tabs; sensitive actions ask first.'
+                : 'Questions stay read-only. Tasks switch to a browser agent automatically.'}
             </span>
-          ) : null}
+            {settingsFreeOnly ? (
+              <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                free-only
+              </Badge>
+            ) : null}
+            {!compact ? (
+              <span className="ml-auto hidden sm:inline">
+                Enter to send · Shift+Enter for a new line
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
