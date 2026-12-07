@@ -281,6 +281,30 @@ impl AppRuntime {
             });
         }
 
+        if state.config.opencode_enabled {
+            tasks.push(BackgroundTask {
+                name: "opencode runtime startup",
+                handle: tokio::spawn({
+                    let state = state.clone();
+                    async move {
+                        match state.opencode.ensure_running(&state.config).await {
+                            Ok(status) => {
+                                info!(
+                                    pid = ?status.pid,
+                                    port = ?status.port,
+                                    version = ?status.version,
+                                    "managed opencode runtime ready"
+                                );
+                            }
+                            Err(error) => {
+                                warn!(error = %error, "managed opencode runtime failed to start");
+                            }
+                        }
+                    }
+                }),
+            });
+        }
+
         Self { state, tasks }
     }
 
@@ -342,6 +366,9 @@ impl AppRuntime {
         self.state.session_tabs.drain_writes().await;
         self.state.recordings.close().await;
         self.state.browser.stop();
+        if let Err(error) = self.state.opencode.stop().await {
+            warn!(error = %error, "failed to stop managed opencode runtime during shutdown");
+        }
         self.join_tasks().await;
         self.state.session_efficiency.drain().await;
         self.state.analytics.shutdown().await;
@@ -468,6 +495,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
         let state = AppState::new_with_home(config, root.path().join("home")).await?;
         let audit_log = state.audit_log.clone();
@@ -526,6 +555,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
         let state = AppState::new_with_home(config, root.path().join("home")).await?;
         let preview_started = Arc::new(Notify::new());
@@ -578,6 +609,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
         let state = AppState::new_with_home(config, root.path().join("home")).await?;
         state
@@ -635,6 +668,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let host = format!("http://{}", listener.local_addr()?);
@@ -796,6 +831,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
         let mut state = AppState::new_with_home(config.clone(), root.path().join("home")).await?;
         let analytics = Arc::new(

@@ -20,8 +20,10 @@ use tracing::{Instrument, info, info_span};
 use ulid::Ulid;
 
 pub(crate) mod audit;
+mod assistant;
 mod claude_desktop;
 mod cockpit;
+mod opencode;
 mod connections;
 mod feedback;
 mod help_events;
@@ -47,6 +49,47 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/system/ready", get(system::ready))
         .route("/system/diagnostics", get(system::diagnostics))
         .route("/system/shutdown", post(system::shutdown))
+        .route("/api/v1/opencode/status", get(opencode::status))
+        .route("/api/v1/opencode/start", post(opencode::start))
+        .route("/api/v1/opencode/stop", post(opencode::stop))
+        .route("/api/v1/opencode/models", get(opencode::models))
+        .route("/api/v1/opencode/providers", get(opencode::providers))
+        .route(
+            "/api/v1/assistant/sessions",
+            get(assistant::list_sessions).post(assistant::create_session),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}",
+            get(assistant::get_session)
+                .patch(assistant::rename_session)
+                .delete(assistant::delete_session),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/messages",
+            get(assistant::messages).post(assistant::send_message),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/interrupt",
+            post(assistant::interrupt),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/model",
+            post(assistant::select_model),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/agent",
+            post(assistant::select_agent),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/events",
+            get(assistant::events),
+        )
+        .route(
+            "/api/v1/assistant/sessions/{session_id}/permissions/{request_id}/reply",
+            post(assistant::reply_permission),
+        )
+        .route("/api/v1/assistant/permissions", get(assistant::permissions))
+        .route("/api/v1/assistant/models", get(assistant::models))
         .route("/api/v1/system", get(system::info))
         .route(
             "/api/v1/extension/update-ready",

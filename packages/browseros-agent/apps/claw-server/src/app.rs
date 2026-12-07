@@ -88,6 +88,8 @@ pub struct AppState {
     pub billing: Arc<crate::services::billing::Billing>,
     /// The decisions worker pursue reaches the decision model and the writer through.
     pub decisions: Arc<crate::services::decisions::Decisions>,
+    /// Managed local OpenCode runtime (v2 serve API) used by the neo assistant.
+    pub opencode: Arc<crate::services::opencode::OpenCodeService>,
     /// Where a release build reads whether ultrafast is on sale; `None` sells without asking.
     pub plan_offer: Option<crate::services::plan_offer::FlagSource>,
     pub shutdown: ShutdownHandle,
@@ -345,6 +347,7 @@ impl AppState {
         let decisions = Arc::new(crate::services::decisions::Decisions::for_build(
             config.mode.is_hosted(),
         ));
+        let opencode = Arc::new(crate::services::opencode::OpenCodeService::new());
         Ok(Self {
             config,
             audit_log,
@@ -388,6 +391,7 @@ impl AppState {
             extension_updates: Arc::default(),
             billing,
             decisions,
+            opencode,
             plan_offer: None,
             shutdown,
             migration,
@@ -594,6 +598,8 @@ mod tests {
             mode: Default::default(),
             behavior: Default::default(),
             behavior_ignored: Vec::new(),
+            opencode_enabled: false,
+            opencode_binary: None,
         });
 
         let state = AppState::new_with_home(config, dir.path().join("home")).await?;
@@ -626,6 +632,8 @@ mod tests {
                 mode: Default::default(),
                 behavior: Default::default(),
                 behavior_ignored: Vec::new(),
+                opencode_enabled: false,
+                opencode_binary: None,
             });
             let state = AppState::new_with_home(config, dir.path().join("home")).await?;
             assert!(!state.billing.is_available(), "dev_mode {dev_mode}");

@@ -34,3 +34,5 @@ pub mod tool_usage;
 pub mod ultrafast_meter;
 
 pub mod extension_updates;
+pub mod opencode;
+pub mod opencode_assistant;
