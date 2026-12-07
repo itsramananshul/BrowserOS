@@ -354,11 +354,53 @@ impl OpenCodeAssistantClient {
         let envelope: OpenCodeDataEnvelope<Vec<OpenCodeModelInfo>> = self
             .parse_json(resp, "list opencode models")
             .await?;
+        // Providers describe where inference runs. A loopback base URL is a
+        // local model (Ollama, LM Studio, custom): zero cloud cost by
+        // construction and eligible under free-only mode.
+        let local_providers = self.local_provider_ids().await.unwrap_or_default();
         Ok(envelope
             .data
             .into_iter()
-            .map(AssistantModel::from)
+            .map(|model| {
+                let mut model = AssistantModel::from(model);
+                model.local = local_providers.contains(&model.provider_id);
+                model
+            })
             .collect())
+    }
+
+    async fn local_provider_ids(&self) -> AppResult<Vec<String>> {
+        let providers = self.list_providers().await?;
+        let items = providers
+            .get("data")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for provider in items {
+            let id = provider
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let base_url = provider
+                .get("settings")
+                .and_then(|s| s.get("baseURL"))
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let local = base_url.contains("127.0.0.1")
+                || base_url.contains("localhost")
+                || base_url.contains("0.0.0.0")
+                || base_url.contains("[::1]")
+                || id.contains("ollama")
+                || id.contains("lmstudio")
+                || id.contains("llama.cpp");
+            if local && !id.is_empty() {
+                out.push(id);
+            }
+        }
+        Ok(out)
     }
 
     pub async fn list_providers(&self) -> AppResult<Value> {
@@ -727,9 +769,9 @@ impl CreateAssistantSessionRequest {
     }
 }
 
-/// Product-level assistant mode. Ask maps to the read-only `plan` agent; Agent
-/// maps to `build`. Permission enforcement still happens in the tool bridge and
-/// in the OpenCode permission replies, never in the prompt alone.
+/// Product-level assistant mode. Ask maps to the read-only `browser-ask` agent;
+/// Agent maps to `browser-agent`. Permission enforcement still happens in the
+/// tool bridge and in the OpenCode permission replies, never in the prompt alone.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum AssistantMode {
@@ -740,8 +782,10 @@ pub enum AssistantMode {
 impl AssistantMode {
     pub fn default_agent(self) -> &'static str {
         match self {
-            AssistantMode::Ask => "plan",
-            AssistantMode::Agent => "build",
+            // Both agents are defined by the app-managed OpenCode config.
+            // `browser-ask` can only read/observe; `browser-agent` can act.
+            AssistantMode::Ask => "browser-ask",
+            AssistantMode::Agent => "browser-agent",
         }
     }
 }
@@ -825,6 +869,9 @@ pub struct AssistantModel {
     pub cost_input: Option<f64>,
     pub cost_output: Option<f64>,
     pub free: bool,
+    /// True when the provider's base URL is loopback (Ollama, LM Studio, ...).
+    #[serde(default)]
+    pub local: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1140,6 +1187,7 @@ impl From<OpenCodeModelInfo> for AssistantModel {
             cost_input,
             cost_output,
             free,
+            local: false,
         }
     }
 }
@@ -1301,26 +1349,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_ask_mode_to_plan_agent_by_default() {
+    fn maps_ask_mode_to_read_only_agent_by_default() {
         let req = CreateAssistantSessionRequest {
             mode: Some(AssistantMode::Ask),
             ..Default::default()
         };
         assert_eq!(
             req.to_opencode_body().get("agent").and_then(|v| v.as_str()),
-            Some("plan")
+            Some("browser-ask")
         );
     }
 
     #[test]
-    fn maps_agent_mode_to_build_agent_by_default() {
+    fn maps_agent_mode_to_browser_agent_by_default() {
         let req = CreateAssistantSessionRequest {
             mode: Some(AssistantMode::Agent),
             ..Default::default()
         };
         assert_eq!(
             req.to_opencode_body().get("agent").and_then(|v| v.as_str()),
-            Some("build")
+            Some("browser-agent")
         );
     }
 
@@ -1328,12 +1376,12 @@ mod tests {
     fn explicit_agent_overrides_mode() {
         let req = CreateAssistantSessionRequest {
             mode: Some(AssistantMode::Ask),
-            agent: Some("build".to_string()),
+            agent: Some("browser-agent".to_string()),
             ..Default::default()
         };
         assert_eq!(
             req.to_opencode_body().get("agent").and_then(|v| v.as_str()),
-            Some("build")
+            Some("browser-agent")
         );
     }
 

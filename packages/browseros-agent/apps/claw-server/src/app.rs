@@ -90,6 +90,8 @@ pub struct AppState {
     pub decisions: Arc<crate::services::decisions::Decisions>,
     /// Managed local OpenCode runtime (v2 serve API) used by the neo assistant.
     pub opencode: Arc<crate::services::opencode::OpenCodeService>,
+    /// Persisted assistant policy (free-only mode, defaults, budgets).
+    pub assistant_settings: Arc<crate::services::assistant_settings::AssistantSettingsStore>,
     /// Where a release build reads whether ultrafast is on sale; `None` sells without asking.
     pub plan_offer: Option<crate::services::plan_offer::FlagSource>,
     pub shutdown: ShutdownHandle,
@@ -348,6 +350,11 @@ impl AppState {
             config.mode.is_hosted(),
         ));
         let opencode = Arc::new(crate::services::opencode::OpenCodeService::new());
+        let assistant_settings = Arc::new(
+            crate::services::assistant_settings::AssistantSettingsStore::load(
+                &config.browserclaw_dir,
+            ),
+        );
         Ok(Self {
             config,
             audit_log,
@@ -392,6 +399,7 @@ impl AppState {
             billing,
             decisions,
             opencode,
+            assistant_settings,
             plan_offer: None,
             shutdown,
             migration,

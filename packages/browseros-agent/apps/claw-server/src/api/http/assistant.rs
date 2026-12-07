@@ -8,9 +8,12 @@ use super::{error, internal};
 use crate::{
     AppState,
     error::{CanonicalError, RequestId},
-    services::opencode_assistant::{
-        AssistantEvent, AssistantMode, CreateAssistantSessionRequest, OpenCodeAssistantClient,
-        OpenCodeModelRef, PermissionDecision, SendMessageRequest,
+    services::{
+        assistant_settings::AssistantSettings,
+        opencode_assistant::{
+            AssistantEvent, AssistantMode, CreateAssistantSessionRequest, OpenCodeAssistantClient,
+            OpenCodeModelRef, PermissionDecision, SendMessageRequest,
+        },
     },
 };
 use axum::{
@@ -83,6 +86,88 @@ pub(super) struct ReplyPermissionBody {
     pub message: Option<String>,
 }
 
+pub(super) async fn get_settings(
+    State(state): State<AppState>,
+) -> Json<serde_json::Value> {
+    let settings = state.assistant_settings.get().await;
+    Json(serde_json::json!({ "data": settings }))
+}
+
+/// Saves policy. If the runtime is already running, restart it so the
+/// app-managed OpenCode config picks up the free-only default model for
+/// auxiliary agents (titles, summaries, compaction).
+pub(super) async fn update_settings(
+    Extension(request_id): Extension<RequestId>,
+    State(state): State<AppState>,
+    payload: Result<Json<AssistantSettings>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<serde_json::Value>, CanonicalError> {
+    let Json(next) = payload.map_err(|_| {
+        error(
+            &request_id,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "invalid assistant settings body",
+        )
+    })?;
+    let saved = state
+        .assistant_settings
+        .update(next)
+        .await
+        .map_err(|e| internal(&request_id, e))?;
+
+    let was_running = state.opencode.status().await.running;
+    if was_running && state.config.opencode_enabled {
+        if let Err(err) = state.opencode.stop().await {
+            tracing::warn!(error = %err, "failed to stop opencode for settings reload");
+        }
+        if let Err(err) = state.opencode.ensure_running(&state.config).await {
+            tracing::warn!(error = %err, "failed to restart opencode for settings reload");
+        }
+    }
+    Ok(Json(serde_json::json!({ "data": saved })))
+}
+
+async fn eligible_model(
+    client: &OpenCodeAssistantClient,
+    requested: Option<&OpenCodeModelRef>,
+) -> Result<Option<OpenCodeModelRef>, String> {
+    let models = client
+        .list_models()
+        .await
+        .map_err(|e| format!("could not list models: {e}"))?;
+    let is_eligible = |m: &crate::services::opencode_assistant::AssistantModel| {
+        m.free || m.local
+    };
+    if let Some(requested) = requested {
+        let found = models
+            .iter()
+            .find(|m| m.id == requested.id && m.provider_id == requested.provider_id);
+        return match found {
+            Some(model) if is_eligible(model) => Ok(Some(requested.clone())),
+            Some(model) => Err(format!(
+                "{} is not free (input ${}/M, output ${}/M). Free-only mode blocks it.",
+                model.name,
+                model.cost_input.unwrap_or(0.0),
+                model.cost_output.unwrap_or(0.0)
+            )),
+            None => Err(format!(
+                "model {} was not found in the OpenCode catalog",
+                requested.id
+            )),
+        };
+    }
+    let best = models
+        .iter()
+        .filter(|m| is_eligible(m))
+        .find(|m| m.tools)
+        .or_else(|| models.iter().find(|m| is_eligible(m)));
+    Ok(best.map(|m| OpenCodeModelRef {
+        id: m.id.clone(),
+        provider_id: m.provider_id.clone(),
+        variant: None,
+    }))
+}
+
 pub(super) async fn list_sessions(
     Extension(request_id): Extension<RequestId>,
     State(state): State<AppState>,
@@ -110,13 +195,36 @@ pub(super) async fn create_session(
         )
     })?;
     let client = client_for(&state).await.map_err(|e| internal(&request_id, e))?;
+    let settings = state.assistant_settings.get().await;
+    let mut model_ref = body.model.clone().or(settings.default_model.clone());
+    if settings.free_only {
+        match eligible_model(&client, model_ref.as_ref()).await {
+            Ok(selected) => model_ref = selected,
+            Err(message) => {
+                return Err(error(
+                    &request_id,
+                    StatusCode::CONFLICT,
+                    "model_not_allowed",
+                    &message,
+                ))
+            }
+        }
+        if model_ref.is_none() {
+            return Err(error(
+                &request_id,
+                StatusCode::CONFLICT,
+                "no_free_model",
+                "free-only mode is on and no free or local model is available",
+            ));
+        }
+    }
     let session = client
         .create_session(CreateAssistantSessionRequest {
             title: body.title,
             agent: body.agent,
-            model_ref: body.model,
+            model_ref,
             directory: body.directory,
-            mode: body.mode,
+            mode: body.mode.or(Some(settings.default_mode)),
         })
         .await
         .map_err(|e| internal(&request_id, e))?;
@@ -216,6 +324,33 @@ pub(super) async fn send_message(
         ));
     }
     let client = client_for(&state).await.map_err(|e| internal(&request_id, e))?;
+    let settings = state.assistant_settings.get().await;
+    if settings.free_only {
+        let session = client
+            .get_session(&session_id)
+            .await
+            .map_err(|e| internal(&request_id, e))?;
+        match session.model.as_ref() {
+            Some(model) => {
+                if let Err(message) = eligible_model(&client, Some(model)).await {
+                    return Err(error(
+                        &request_id,
+                        StatusCode::CONFLICT,
+                        "model_not_allowed",
+                        &message,
+                    ));
+                }
+            }
+            None => {
+                return Err(error(
+                    &request_id,
+                    StatusCode::CONFLICT,
+                    "no_free_model",
+                    "free-only mode is on but this session has no verified free model",
+                ))
+            }
+        }
+    }
     let result = client
         .send_prompt(
             &session_id,

@@ -13,6 +13,62 @@ const AUDIT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often the ultrafast switch re-reads the plan. Buying or ending a plan shows up within this.
 const ULTRAFAST_GATE_EVERY: Duration = Duration::from_secs(10);
 
+/// In free-only mode, pick a verified zero-cost model and persist it as the
+/// default so OpenCode's auxiliary agents (title, summary, compaction) use it
+/// too. The runtime is restarted once so the generated config takes effect.
+async fn pin_free_default_model(state: &AppState) {
+    let settings = state.assistant_settings.get().await;
+    if !settings.free_only || settings.default_model.is_some() {
+        return;
+    }
+    let client = match state.opencode.assistant_client(&state.config).await {
+        Ok(client) => client,
+        Err(err) => {
+            warn!(error = %err, "could not build client to pin a free model");
+            return;
+        }
+    };
+    let mut chosen = None;
+    for _ in 0..20 {
+        match client.list_models().await {
+            Ok(models) => {
+                chosen = models
+                    .iter()
+                    .filter(|m| m.free || m.local)
+                    .find(|m| m.tools)
+                    .or_else(|| models.iter().find(|m| m.free || m.local))
+                    .map(|m| crate::services::opencode_assistant::OpenCodeModelRef {
+                        id: m.id.clone(),
+                        provider_id: m.provider_id.clone(),
+                        variant: None,
+                    });
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            Err(err) => warn!(error = %err, "free model discovery attempt failed"),
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let Some(model) = chosen else {
+        warn!("free-only mode is on but no free local model was found");
+        return;
+    };
+    let mut next = settings;
+    next.default_model = Some(model.clone());
+    if let Err(err) = state.assistant_settings.update(next).await {
+        warn!(error = %err, "failed to persist the free default model");
+        return;
+    }
+    info!(model = %model.id, provider = %model.provider_id, "pinned free default model");
+    if let Err(err) = state.opencode.stop().await {
+        warn!(error = %err, "failed to stop opencode for free-model pin");
+    }
+    if let Err(err) = state.opencode.ensure_running(&state.config).await {
+        warn!(error = %err, "failed to restart opencode with the free default model");
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ShutdownHandle {
     token: CancellationToken,
@@ -295,6 +351,7 @@ impl AppRuntime {
                                     version = ?status.version,
                                     "managed opencode runtime ready"
                                 );
+                                pin_free_default_model(&state).await;
                             }
                             Err(error) => {
                                 warn!(error = %error, "managed opencode runtime failed to start");

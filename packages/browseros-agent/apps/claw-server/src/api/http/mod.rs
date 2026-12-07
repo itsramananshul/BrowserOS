@@ -89,6 +89,10 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(assistant::reply_permission),
         )
         .route("/api/v1/assistant/permissions", get(assistant::permissions))
+        .route(
+            "/api/v1/assistant/settings",
+            get(assistant::get_settings).put(assistant::update_settings),
+        )
         .route("/api/v1/assistant/models", get(assistant::models))
         .route("/api/v1/system", get(system::info))
         .route(

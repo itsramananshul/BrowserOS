@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     config::Config,
     error::{AppError, AppResult},
 };
@@ -166,6 +166,21 @@ impl OpenCodeService {
         self.connection().await
     }
 
+    /// Builds an assistant client against the managed runtime, starting it if needed.
+    pub async fn assistant_client(
+        &self,
+        config: &Config,
+    ) -> AppResult<crate::services::opencode_assistant::OpenCodeAssistantClient> {
+        let (base_url, password) = self.connection_info(config).await?;
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|e| AppError::Internal(format!("build assistant client: {e}")))?;
+        Ok(crate::services::opencode_assistant::OpenCodeAssistantClient::new(
+            http, base_url, password,
+        ))
+    }
+
     pub async fn start(&self, config: &Config) -> AppResult<OpenCodeStatus> {
         if !config.opencode_enabled {
             return Err(AppError::Internal(
@@ -183,6 +198,7 @@ impl OpenCodeService {
         tokio::fs::create_dir_all(&data_dir)
             .await
             .map_err(|e| AppError::Internal(format!("create opencode data dir: {e}")))?;
+        let config_path = write_runtime_config(config).await?;
 
         let mut cmd = Command::new(&binary);
         cmd.arg("serve")
@@ -193,6 +209,10 @@ impl OpenCodeService {
             .env("OPENCODE_PASSWORD", &password)
             .env("OPENCODE_SERVER_PASSWORD", &password)
             .env("OPENCODE_SERVER_USERNAME", "opencode")
+            // App-managed config: BrowserOS MCP server, browser agents, and a
+            // default-deny permission policy. OPENCODE_CONFIG merges over the
+            // user's global config without hiding their provider credentials.
+            .env("OPENCODE_CONFIG", &config_path)
             .current_dir(&config.browserclaw_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -359,6 +379,205 @@ fn select_port(preferred: u16) -> u16 {
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
         .unwrap_or(preferred)
+}
+
+/// Writes the app-managed OpenCode config and returns its path.
+///
+/// This config is what makes a browser agent a *browser* agent:
+/// - registers the local BrowserOS MCP server (`browseros_*` tools),
+/// - forbids shell, edit, filesystem reads, web fetching, skills, subagents and
+///   code execution for browser sessions,
+/// - defines two primary agents, `browser-ask` (read/observe only) and
+///   `browser-agent` (full browser control).
+///
+/// OpenCode merges `OPENCODE_CONFIG` over the user's global config, so provider
+/// credentials stay usable while the permission rules above are appended last
+/// and therefore win.
+async fn write_runtime_config(config: &Config) -> AppResult<String> {
+    let path = config.browserclaw_dir.join("opencode.json");
+    let mcp_url = (config.server_port != 0)
+        .then(|| format!("http://127.0.0.1:{}/mcp", config.server_port));
+    let settings = crate::services::assistant_settings::load_from_dir(&config.browserclaw_dir);
+    // In free-only mode the app pins OpenCode's default model so auxiliary
+    // agents (title, summary, compaction) cannot silently call a paid model.
+    let pinned = settings
+        .free_only
+        .then_some(settings.default_model.as_ref())
+        .flatten();
+    let document = runtime_config_document(mcp_url.as_deref(), pinned);
+
+    tokio::fs::create_dir_all(&config.browserclaw_dir)
+        .await
+        .map_err(|e| AppError::Internal(format!("create opencode config dir: {e}")))?;
+    let encoded = serde_json::to_vec_pretty(&document)
+        .map_err(|e| AppError::Internal(format!("encode opencode config: {e}")))?;
+    tokio::fs::write(&path, encoded)
+        .await
+        .map_err(|e| AppError::Internal(format!("write opencode config: {e}")))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+fn runtime_config_document(
+    mcp_url: Option<&str>,
+    default_model: Option<&crate::services::opencode_assistant::OpenCodeModelRef>,
+) -> serde_json::Value {
+    let mut browsers = serde_json::Map::new();
+    if let Some(url) = mcp_url {
+        browsers.insert(
+            "browseros".to_string(),
+            serde_json::json!({
+                "type": "remote",
+                "url": url,
+                "oauth": false,
+                // Expose the tools directly; Code Mode is denied below.
+                "codemode": false,
+                // claw-server speaks the classic MCP revision.
+                "protocol": "legacy",
+                "timeout": { "startup": 15000, "catalog": 15000, "execution": 300000 }
+            }),
+        );
+    }
+
+    let read_only_tools = [
+        "browseros_read",
+        "browseros_snapshot",
+        "browseros_tabs",
+        "browseros_tab_groups",
+        "browseros_history",
+        "browseros_screenshot",
+        "browseros_grep",
+        "browseros_pdf",
+        "browseros_browser_profiles",
+        "browseros_browser_target",
+        "browseros_wait",
+    ];
+
+    let mut ask_rules = vec![
+        serde_json::json!({ "action": "*", "resource": "*", "effect": "deny" }),
+    ];
+    for tool in read_only_tools {
+        ask_rules.push(serde_json::json!({
+            "action": tool, "resource": "*", "effect": "allow"
+        }));
+    }
+    // Explicit, last-match wins: these stay denied even if a broader allow is
+    // added later by another config layer.
+    for tool in [
+        "browseros_act",
+        "browseros_navigate",
+        "browseros_download",
+        "browseros_upload",
+        "browseros_evaluate_in_page",
+        "browseros_run",
+        "browseros_credentials",
+        "browseros_payment_cards",
+        "browseros_windows",
+        "browseros_setViewport",
+    ] {
+        ask_rules.push(serde_json::json!({
+            "action": tool, "resource": "*", "effect": "deny"
+        }));
+    }
+
+    let agent_rules = vec![
+        serde_json::json!({ "action": "*", "resource": "*", "effect": "deny" }),
+        serde_json::json!({ "action": "browseros_*", "resource": "*", "effect": "allow" }),
+    ];
+
+    let mut document = serde_json::json!({
+        "$schema": "https://opencode.ai/config.json",
+        "permissions": agent_rules,
+        "policies": [
+            { "action": "tool.use", "resource": "shell:*", "effect": "deny" },
+            { "action": "tool.use", "resource": "edit:*", "effect": "deny" },
+            { "action": "tool.use", "resource": "write:*", "effect": "deny" },
+            { "action": "tool.use", "resource": "patch:*", "effect": "deny" },
+            { "action": "tool.use", "resource": "read:*", "effect": "deny" }
+        ],
+        "mcp": { "servers": browsers },
+        "agents": {
+            "browser-ask": {
+                "description": "Read-only BrowserOS assistant for questions about pages",
+                "mode": "primary",
+                "system": "You are BrowserOS's built-in assistant. Answer questions about the user's open pages using the browseros read tools. Never navigate, click, type, download, upload, or otherwise change browser or account state. If the answer needs an action, say so and ask the user to switch to Agent mode.",
+                "permissions": ask_rules
+            },
+            "browser-agent": {
+                "description": "Autonomous BrowserOS agent with full browser control",
+                "mode": "primary",
+                "system": "You are BrowserOS's autonomous browser agent. Operate the user's browser only through the browseros_* tools. Prefer reading the page (read, snapshot) before acting. After every action, verify the result. Never fabricate page content, never try to run shell commands, and stop and ask when an action is sensitive or irreversible.",
+                "permissions": [
+                    { "action": "*", "resource": "*", "effect": "deny" },
+                    { "action": "browseros_*", "resource": "*", "effect": "allow" }
+                ]
+            }
+        },
+        "experimental": { "subagent_depth": 0 }
+    });
+
+    if let Some(model) = default_model {
+        document["model"] = serde_json::Value::String(format!(
+            "{}/{}",
+            model.provider_id, model.id
+        ));
+    }
+    document
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::runtime_config_document;
+
+    #[test]
+    fn runtime_config_registers_the_browser_mcp_server() {
+        let doc = runtime_config_document(Some("http://127.0.0.1:9200/mcp"), None);
+        let server = &doc["mcp"]["servers"]["browseros"];
+        assert_eq!(server["type"], "remote");
+        assert_eq!(server["url"], "http://127.0.0.1:9200/mcp");
+        assert_eq!(server["codemode"], false);
+        assert_eq!(doc["agents"]["browser-ask"]["mode"], "primary");
+        assert_eq!(doc["agents"]["browser-agent"]["mode"], "primary");
+    }
+
+    #[test]
+    fn runtime_config_pins_the_free_default_model() {
+        let model = crate::services::opencode_assistant::OpenCodeModelRef {
+            id: "subq-savant-1.4-free".to_string(),
+            provider_id: "opencode-go".to_string(),
+            variant: None,
+        };
+        let doc = runtime_config_document(None, Some(&model));
+        assert_eq!(doc["model"], "opencode-go/subq-savant-1.4-free");
+    }
+
+    #[test]
+    fn runtime_config_denies_non_browser_tools_by_default() {
+        let doc = runtime_config_document(None, None);
+        let rules = doc["permissions"].as_array().expect("permissions array");
+        assert_eq!(rules[0]["action"], "*");
+        assert_eq!(rules[0]["effect"], "deny");
+        assert_eq!(rules[1]["action"], "browseros_*");
+        assert_eq!(rules[1]["effect"], "allow");
+        assert!(doc["mcp"]["servers"].as_object().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ask_agent_cannot_act_or_navigate() {
+        let doc = runtime_config_document(None, None);
+        let rules = doc["agents"]["browser-ask"]["permissions"]
+            .as_array()
+            .expect("ask permissions");
+        let denied = |action: &str| {
+            rules
+                .iter()
+                .any(|r| r["action"] == action && r["effect"] == "deny")
+        };
+        assert!(denied("browseros_act"), "act must be denied in ask mode");
+        assert!(denied("browseros_navigate"), "navigate must be denied in ask mode");
+        assert!(rules
+            .iter()
+            .any(|r| r["action"] == "browseros_read" && r["effect"] == "allow"));
+    }
 }
 
 async fn resolve_opencode_binary(config: &Config) -> AppResult<String> {
