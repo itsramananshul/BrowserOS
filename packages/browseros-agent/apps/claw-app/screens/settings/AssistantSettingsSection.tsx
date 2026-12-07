@@ -58,17 +58,16 @@ export function AssistantSettingsSection() {
     })
   }
 
-  const eligible = (models.data ?? []).filter(
-    (model) => model.free || model.local,
-  )
-  const visibleModels = draft.freeOnly ? eligible : (models.data ?? [])
+  // Show the whole discovered catalog; free-only blocks paid choices in the
+  // select instead of hiding them.
+  const visibleModels = models.data ?? []
 
   return (
     <SettingsSection title="Assistant">
       <SettingRow
         id="assistant-free-only"
         title="Free-only mode"
-        description="Only zero-cost or local models may run, including background calls for titles and summaries. Requests for a paid model are blocked instead of being silently upgraded."
+        description="Only zero-cost or local models may run, including background calls for titles and summaries. Paid models remain visible but are blocked instead of being silently upgraded."
         control={
           <Switch
             checked={draft.freeOnly}
@@ -94,7 +93,7 @@ export function AssistantSettingsSection() {
         title="Default model"
         description={
           draft.freeOnly
-            ? 'Chosen from models with verified zero cost or a local endpoint.'
+            ? 'Paid models stay listed but are blocked while free-only mode is on.'
             : 'Used for new conversations. A conversation can switch models later.'
         }
         control={
@@ -128,9 +127,19 @@ export function AssistantSettingsSection() {
               <option
                 key={`${model.providerId}/${model.id}`}
                 value={`${model.providerId}/${model.id}`}
+                disabled={draft.freeOnly && !(model.free || model.local)}
               >
                 {model.name || model.id}
-                {model.local ? ' · local' : model.free ? ' · free' : ''}
+                {model.local
+                  ? ' · local'
+                  : model.free
+                    ? ' · free'
+                    : model.costInput != null
+                      ? ` · $${model.costInput}/M`
+                      : ''}
+                {draft.freeOnly && !(model.free || model.local)
+                  ? ' · blocked by free-only'
+                  : ''}
               </option>
             ))}
           </select>

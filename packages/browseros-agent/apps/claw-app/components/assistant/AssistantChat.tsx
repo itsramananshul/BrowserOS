@@ -56,7 +56,9 @@ export interface AssistantChatProps {
   session: AssistantSession | null
   models: AssistantModel[]
   settingsFreeOnly: boolean
-  defaultModel?: import('@/modules/assistant/assistant.types').AssistantModelRef | null
+  defaultModel?:
+    | import('@/modules/assistant/assistant.types').AssistantModelRef
+    | null
   mode: AssistantMode
   onModeChange: (mode: AssistantMode) => void
   creating?: boolean
@@ -101,18 +103,19 @@ function ModelPicker({
   const selected = models.find(
     (m) => m.id === current?.id && m.providerId === current?.providerID,
   )
+  // Every discovered model stays visible so the catalog is never hidden from
+  // the user. Free-only mode blocks paid entries at selection instead.
   const visible = useMemo(() => {
-    const eligible = freeOnly ? models.filter((m) => m.free || m.local) : models
     const search = query.trim().toLowerCase()
-    return eligible
+    return models
       .filter(
         (m) =>
           !search ||
           modelLabel(m).toLowerCase().includes(search) ||
           m.providerId.toLowerCase().includes(search),
       )
-      .slice(0, 80)
-  }, [models, freeOnly, query])
+      .slice(0, 200)
+  }, [models, query])
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -151,19 +154,20 @@ function ModelPicker({
         <div className="max-h-[320px] overflow-y-auto p-1">
           {visible.length === 0 ? (
             <p className="px-3 py-6 text-center text-ink-2 text-sm">
-              {freeOnly
-                ? 'No free or local models are available yet.'
-                : 'No models found.'}
+              No models found.
             </p>
           ) : (
             visible.map((model) => {
               const active =
                 model.id === current?.id &&
                 model.providerId === current?.providerID
+              const blocked = freeOnly && !(model.free || model.local)
               return (
                 <button
                   key={`${model.providerId}/${model.id}`}
                   type="button"
+                  disabled={blocked}
+                  title={blocked ? 'Blocked by free-only mode' : undefined}
                   onClick={() => {
                     onSelect(model)
                     setOpen(false)
@@ -171,6 +175,8 @@ function ModelPicker({
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted',
                     active && 'bg-muted',
+                    blocked &&
+                      'cursor-not-allowed opacity-50 hover:bg-transparent',
                   )}
                 >
                   <span className="min-w-0 flex-1">
@@ -199,6 +205,7 @@ function ModelPicker({
                   ) : (
                     <span className="text-[10px] text-ink-2">
                       {money(model.costInput)}
+                      {blocked ? ' · free-only' : ''}
                     </span>
                   )}
                   {active ? (
@@ -211,7 +218,7 @@ function ModelPicker({
         </div>
         <p className="border-border border-t px-3 py-2 text-[11px] text-ink-2">
           {freeOnly
-            ? 'Free-only mode is on. Only zero-cost or local models are shown.'
+            ? 'Free-only mode is on. Paid models are listed but blocked.'
             : 'Prices are per million tokens, when the provider reports them.'}
         </p>
       </PopoverContent>
