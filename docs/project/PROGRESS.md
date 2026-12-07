@@ -1,8 +1,8 @@
 ﻿# Progress
 
 ## Current phase
-Phase 1 (OpenCode runtime integration) — backend control plane functional on
-`feature/phase-1-opencode-runtime`. Phase 2 (native assistant UI) is next.
+Phase 2 (native assistant interface) — working in the neo extension. Phase 3
+(multi-agent) is next.
 
 ## Completed
 
@@ -64,34 +64,69 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
     `POST .../sessions/{id}/permissions/{requestId}/reply`
   - `GET /api/v1/assistant/models` (dynamic discovery with capabilities/free flag)
 
+### Phase 2 — native assistant interface (neo extension)
+- Full assistant workspace at `#/assistant` and `#/assistant/:sessionId` in
+  `claw-app`, with a conversation rail (search, rename, delete, relative time,
+  per-session agent/model summary).
+- Native side panel entrypoint (`sidepanel.html`) using the same chat
+  components, opened by the toolbar action (`sidePanel.setPanelBehavior`).
+- `AssistantChat`: Ask/Agent toggle, dynamic model picker (search, free/local
+  badges, context window), streaming markdown via Streamdown, reasoning panel,
+  tool-call activity rows, permission approval cards, stop button, empty state,
+  keyboard submit, free-only indicator.
+- Conversation engine (`useAssistantConversation`) streams SSE deltas, merges
+  history on completion, supports stop/interrupt, and reconciles with server
+  history after every turn.
+- Assistant conversations are filtered to the app-owned working directory so
+  the user's ordinary OpenCode coding sessions never appear in the browser UI.
+- Verified via headless Chrome screenshots of both the workspace and the
+  420px side panel.
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
-- `cargo test -p claw-server --lib services::opencode_assistant` — PASS.
+- `cargo test -p claw-server --lib services::opencode` — PASS (13).
+- `cargo test -p claw-server --lib services::assistant_settings` — PASS (3).
 - `cargo test -p claw-server --test dependency_boundaries` — PASS (11).
 - `cargo test -p claw-server --test canonical_routes` — PASS (53).
-- `cargo test -p claw-server --test opencode_runtime_smoke -- --ignored` — PASS (2):
-  real managed runtime healthy; 63 chat models discovered (first:
-  `subq-savant-1.4-free`, tools+vision, 0 cost); session create/list/rename/
-  history/delete round-trip verified.
+- `cargo test -p claw-server --test opencode_runtime_smoke -- --ignored` — PASS
+  (2): managed runtime healthy, 63 models, session round-trip.
+- `bun run typecheck` (claw-app) — PASS.
+- `bun run build` (claw-app) — PASS; manifest includes
+  `side_panel.default_path = sidepanel.html`.
+- Live E2E against `claw-server` + managed OpenCode (port 9210):
+  - free-only mode auto-selected `subq-savant-1.4-free` and pinned it as the
+    OpenCode default (`pinned free default model` log).
+  - `POST /api/v1/assistant/sessions` created a `browser-ask` session.
+  - `POST .../messages` + `GET .../events` streamed `text_started`,
+    `text_delta: "hello"`, `text_ended`, `completed`.
+  - history returned the user turn and the assistant turn with token usage.
+  - a paid model (`glm-5.4`, $1.4/M) was rejected with HTTP 409
+    (`model_not_allowed`).
+  - OpenCode connected to the BrowserOS MCP server
+    (`mcp session initialized ... agent=opencode-quick-rabbit`).
+  - `GET /api/v1/assistant/sessions` returned only the app-owned conversation
+    (1 row), not the user's coding sessions.
 
 ## Known gaps / next
-- No UI yet: claw-app has no native assistant sidebar. Phase 2.
-- Model catalog warm-up needs retry in the UI (server returns empty briefly).
-- Permissions: backend surfaces requests, but the BrowserOS MCP tool bridge
-  must also enforce Ask vs Agent tool sets (Phase 2/3).
-- OpenCode currently shares the user's existing OpenCode config/state for
-  provider discovery (no XDG isolation). Isolation must add the BrowserOS MCP
-  server + restrictive permissions via a generated `OPENCODE_CONFIG`, not by
-  hiding the user's auth. Tracked in SECURITY.md.
-- Multi-agent orchestration, memory, remote PWA: not started.
+- Agent mode is wired end-to-end at the API level but not yet validated against
+  a live browser in this environment (no Chromium with CDP on port 9005 here).
+- Tab context attach (current tab / selection) is not wired into the composer.
+- Message edit/resend and regenerate are not exposed yet.
+- Permissions: backend surfaces OpenCode permission requests and the UI can
+  approve/reject them; the BrowserOS MCP tool bridge must also enforce
+  sensitive-action policy (Phase 3).
+- OpenCode runs with the user's data directory so provider credentials work.
+  Sessions are directory-filtered, but a separate profile/config review is
+  still required (SECURITY.md).
 - OpenAPI contract entries + generated TS DTOs for the new routes: pending.
+- Multi-agent orchestration, memory, remote PWA: not started.
 
 ## Next steps
-1. Add assistant DTOs to `contracts/claw-api/openapi.yaml` and regenerate
-   `@browseros/claw-api` / client.
-2. Build the assistant screen in `claw-app` (sidebar + full workspace):
-   streaming, model picker, Ask/Agent, history, permissions, tab context.
-3. Enforce mode-specific tool access and permission policy in the backend.
-4. Phase 3: orchestrator + parallel agents with tab-group workspaces.
-5. Phase 4: memory + recovery. Phase 5: remote gateway + PWA.
+1. Attach the active tab + selection as composer context; verify Ask summarises
+   a real page.
+2. Add message edit/resend + regenerate.
+3. Add assistant settings UI (free-only, default model, agent limits).
+4. Add OpenAPI contract entries + regenerate `@browseros/claw-api`.
+5. Phase 3: orchestrator + parallel agents with tab-group workspaces.
+6. Phase 4: memory + recovery. Phase 5: remote gateway + PWA.

@@ -175,7 +175,11 @@ pub(super) async fn list_sessions(
 ) -> Result<Json<serde_json::Value>, CanonicalError> {
     let client = client_for(&state).await.map_err(|e| internal(&request_id, e))?;
     let sessions = client
-        .list_sessions(query.search.as_deref(), query.limit)
+        .list_sessions(
+            query.search.as_deref(),
+            query.limit,
+            Some(&state.config.browserclaw_dir.to_string_lossy()),
+        )
         .await
         .map_err(|e| internal(&request_id, e))?;
     Ok(Json(serde_json::json!({ "data": sessions })))

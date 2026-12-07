@@ -1,0 +1,692 @@
+/**
+ * @license
+ * Copyright 2026 BrowserOS
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Loader2,
+  Search,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Wrench,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Message,
+  MessageContent,
+  MessageResponse,
+} from '@/components/ai-elements/message'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+import { assistantApi } from '@/modules/assistant/assistant.client'
+import type {
+  AssistantMessage,
+  AssistantMode,
+  AssistantModel,
+  AssistantModelRef,
+  AssistantSession,
+  PermissionRequest,
+} from '@/modules/assistant/assistant.types'
+import { useAssistantConversation } from '@/modules/assistant/use-assistant-conversation'
+
+export interface AssistantChatProps {
+  session: AssistantSession | null
+  models: AssistantModel[]
+  settingsFreeOnly: boolean
+  mode: AssistantMode
+  onModeChange: (mode: AssistantMode) => void
+  creating?: boolean
+  onCreateSession?: (
+    mode: AssistantMode,
+    model: AssistantModelRef | null,
+    prompt: string,
+  ) => Promise<void>
+  initialPrompt?: string | null
+  onInitialPromptConsumed?: () => void
+  compact?: boolean
+  className?: string
+}
+
+function modelLabel(model: AssistantModel): string {
+  return model.name || model.id
+}
+
+function money(value?: number | null): string {
+  if (value === undefined || value === null) return 'unknown'
+  if (value === 0) return 'free'
+  return `$${value}/M`
+}
+
+function ModelPicker({
+  models,
+  current,
+  freeOnly,
+  disabled,
+  onSelect,
+}: {
+  models: AssistantModel[]
+  current: AssistantModelRef | null | undefined
+  freeOnly: boolean
+  disabled?: boolean
+  onSelect: (model: AssistantModel) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const selected = models.find(
+    (m) => m.id === current?.id && m.providerId === current?.providerID,
+  )
+  const visible = useMemo(() => {
+    const eligible = freeOnly ? models.filter((m) => m.free || m.local) : models
+    const search = query.trim().toLowerCase()
+    return eligible
+      .filter(
+        (m) =>
+          !search ||
+          modelLabel(m).toLowerCase().includes(search) ||
+          m.providerId.toLowerCase().includes(search),
+      )
+      .slice(0, 80)
+  }, [models, freeOnly, query])
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        disabled={disabled}
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-w-[240px] gap-1.5"
+          />
+        }
+      >
+        <Sparkles aria-hidden className="size-3.5 text-primary" />
+        <span className="truncate">
+          {selected ? modelLabel(selected) : (current?.id ?? 'Choose model')}
+        </span>
+        {selected && (selected.free || selected.local) ? (
+          <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-[10px]">
+            {selected.local ? 'local' : 'free'}
+          </Badge>
+        ) : null}
+        <ChevronDown aria-hidden className="size-3.5 opacity-60" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[340px] p-0">
+        <div className="flex items-center gap-2 border-border border-b px-3 py-2">
+          <Search aria-hidden className="size-4 text-ink-2" />
+          <Input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search models"
+            className="h-8 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+          />
+        </div>
+        <div className="max-h-[320px] overflow-y-auto p-1">
+          {visible.length === 0 ? (
+            <p className="px-3 py-6 text-center text-ink-2 text-sm">
+              {freeOnly
+                ? 'No free or local models are available yet.'
+                : 'No models found.'}
+            </p>
+          ) : (
+            visible.map((model) => {
+              const active =
+                model.id === current?.id &&
+                model.providerId === current?.providerID
+              return (
+                <button
+                  key={`${model.providerId}/${model.id}`}
+                  type="button"
+                  onClick={() => {
+                    onSelect(model)
+                    setOpen(false)
+                  }}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted',
+                    active && 'bg-muted',
+                  )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {modelLabel(model)}
+                    </span>
+                    <span className="block truncate text-ink-2 text-xs">
+                      {model.providerId}
+                      {model.contextWindow
+                        ? ` · ${Math.round(model.contextWindow / 1000)}k ctx`
+                        : ''}
+                      {model.tools ? '' : ' · no tools'}
+                    </span>
+                  </span>
+                  {model.local ? (
+                    <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                      local
+                    </Badge>
+                  ) : model.free ? (
+                    <Badge
+                      variant="secondary"
+                      className="h-4 px-1.5 text-[10px]"
+                    >
+                      free
+                    </Badge>
+                  ) : (
+                    <span className="text-[10px] text-ink-2">
+                      {money(model.costInput)}
+                    </span>
+                  )}
+                  {active ? (
+                    <Check aria-hidden className="size-4 text-primary" />
+                  ) : null}
+                </button>
+              )
+            })
+          )}
+        </div>
+        <p className="border-border border-t px-3 py-2 text-[11px] text-ink-2">
+          {freeOnly
+            ? 'Free-only mode is on. Only zero-cost or local models are shown.'
+            : 'Prices are per million tokens, when the provider reports them.'}
+        </p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function ModeToggle({
+  mode,
+  onChange,
+  disabled,
+}: {
+  mode: AssistantMode
+  onChange: (mode: AssistantMode) => void
+  disabled?: boolean
+}) {
+  return (
+    <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5">
+      {(['ask', 'agent'] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(value)}
+          className={cn(
+            'rounded-[5px] px-2.5 py-1 font-medium text-xs transition-colors',
+            mode === value
+              ? 'bg-background text-ink shadow-sm'
+              : 'text-ink-2 hover:text-ink',
+          )}
+        >
+          {value === 'ask' ? 'Ask' : 'Agent'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ToolRow({
+  name,
+  status,
+  input,
+  output,
+  error,
+}: {
+  name: string
+  status: string
+  input?: unknown
+  output?: string | null
+  error?: string | null
+}) {
+  const [open, setOpen] = useState(false)
+  const running = status === 'running'
+  return (
+    <div className="rounded-md border border-border/70 bg-muted/30">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs"
+      >
+        {running ? (
+          <Loader2 aria-hidden className="size-3.5 animate-spin text-primary" />
+        ) : error ? (
+          <CircleAlert aria-hidden className="size-3.5 text-destructive" />
+        ) : (
+          <Check aria-hidden className="size-3.5 text-emerald-600" />
+        )}
+        <Wrench aria-hidden className="size-3.5 text-ink-2" />
+        <span className="font-mono text-[11px]">{name}</span>
+        <span className="ml-auto text-[10px] text-ink-2">
+          {running ? 'running' : error ? 'failed' : 'done'}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn('size-3.5 transition-transform', open && 'rotate-180')}
+        />
+      </button>
+      {open ? (
+        <div className="border-border/70 border-t px-2.5 py-2">
+          {input ? (
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-ink-2">
+              {JSON.stringify(input, null, 2)}
+            </pre>
+          ) : null}
+          {output ? (
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]">
+              {output}
+            </pre>
+          ) : null}
+          {error ? (
+            <p className="mt-1 text-destructive text-xs">{error}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function MessageBubble({ message }: { message: AssistantMessage }) {
+  if (message.role === 'user') {
+    return (
+      <Message from="user">
+        <MessageContent>
+          <p className="whitespace-pre-wrap">{message.text}</p>
+        </MessageContent>
+      </Message>
+    )
+  }
+  return (
+    <Message from="assistant">
+      <MessageContent>
+        {message.reasoning ? (
+          <details className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+            <summary className="cursor-pointer text-ink-2 text-xs">
+              Reasoning
+            </summary>
+            <p className="mt-2 whitespace-pre-wrap text-ink-2 text-xs">
+              {message.reasoning}
+            </p>
+          </details>
+        ) : null}
+        {message.tools.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            {message.tools.map((tool) => (
+              <ToolRow
+                key={tool.id}
+                name={tool.name}
+                status={tool.status}
+                input={tool.input}
+                output={tool.output}
+                error={tool.error}
+              />
+            ))}
+          </div>
+        ) : null}
+        {message.text ? (
+          <MessageResponse>{message.text}</MessageResponse>
+        ) : null}
+        {message.error ? (
+          <p className="text-destructive text-xs">{message.error}</p>
+        ) : null}
+      </MessageContent>
+    </Message>
+  )
+}
+
+function PermissionCard({
+  request,
+  onRespond,
+}: {
+  request: PermissionRequest
+  onRespond: (decision: 'once' | 'always' | 'reject') => Promise<void>
+}) {
+  const [pending, setPending] = useState<'once' | 'always' | 'reject' | null>(
+    null,
+  )
+  const respond = async (decision: 'once' | 'always' | 'reject') => {
+    setPending(decision)
+    try {
+      await onRespond(decision)
+    } finally {
+      setPending(null)
+    }
+  }
+  return (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
+      <div className="flex items-center gap-2">
+        <ShieldCheck aria-hidden className="size-4 text-amber-600" />
+        <p className="font-medium text-sm">Approval needed</p>
+      </div>
+      <p className="mt-1 text-ink-2 text-xs">
+        The agent wants to use{' '}
+        <span className="font-mono">{request.action}</span>
+        {request.message ? `: ${request.message}` : '.'}
+      </p>
+      {request.resources.length > 0 ? (
+        <ul className="mt-2 max-h-28 space-y-1 overflow-auto font-mono text-[11px] text-ink-2">
+          {request.resources.map((resource) => (
+            <li key={resource} className="truncate">
+              {resource}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          disabled={pending !== null}
+          onClick={() => void respond('once')}
+        >
+          {pending === 'once' ? <Loader2 className="animate-spin" /> : null}
+          Allow once
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending !== null}
+          onClick={() => void respond('always')}
+        >
+          Always allow
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={pending !== null}
+          onClick={() => void respond('reject')}
+        >
+          Reject
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const SUGGESTIONS = [
+  'Summarize this page and list the key claims.',
+  'Compare the tabs I have open.',
+  'Find the best laptop under $1,500 and cite the sources.',
+]
+
+export function AssistantChat({
+  session,
+  models,
+  settingsFreeOnly,
+  mode,
+  onModeChange,
+  creating,
+  onCreateSession,
+  initialPrompt,
+  onInitialPromptConsumed,
+  compact,
+  className,
+}: AssistantChatProps) {
+  const sessionId = session?.id ?? null
+  const {
+    messages,
+    optimistic,
+    liveText,
+    liveReasoning,
+    liveTools,
+    status,
+    busy,
+    error,
+    permissions,
+    send,
+    stop,
+    respondToPermission,
+  } = useAssistantConversation(sessionId)
+  const [input, setInput] = useState('')
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [currentModel, setCurrentModel] = useState<AssistantModelRef | null>(
+    session?.model ?? null,
+  )
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const consumedPrompt = useRef<string | null>(null)
+
+  useEffect(() => {
+    setCurrentModel(session?.model ?? null)
+  }, [session?.model])
+
+  useEffect(() => {
+    if (!initialPrompt || !sessionId) return
+    if (consumedPrompt.current === initialPrompt) return
+    consumedPrompt.current = initialPrompt
+    void (async () => {
+      await send(initialPrompt)
+      onInitialPromptConsumed?.()
+    })()
+  }, [initialPrompt, sessionId, send, onInitialPromptConsumed])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new output
+  useEffect(() => {
+    const node = scrollRef.current
+    if (node) node.scrollTop = node.scrollHeight
+  }, [messages, optimistic, liveText, liveTools])
+
+  const submit = async () => {
+    const text = input.trim()
+    if (!text || busy) return
+    if (!sessionId) {
+      if (!onCreateSession) return
+      setCreateError(null)
+      try {
+        await onCreateSession(mode, currentModel, text)
+        setInput('')
+      } catch (err) {
+        setCreateError(err instanceof Error ? err.message : String(err))
+      }
+      return
+    }
+    setInput('')
+    await send(text)
+  }
+
+  const allMessages = [...messages, ...optimistic]
+  const hasOutput = Boolean(liveText || liveReasoning || liveTools.length)
+  const streaming = status === 'streaming' || status === 'sending'
+
+  return (
+    <div className={cn('flex h-full min-h-0 flex-col', className)}>
+      <header className="flex flex-wrap items-center gap-2 border-border border-b px-3 py-2">
+        <ModeToggle
+          mode={mode}
+          onChange={(next) => {
+            onModeChange(next)
+            if (sessionId) {
+              void assistantApi.selectAgent(
+                sessionId,
+                next === 'ask' ? 'browser-ask' : 'browser-agent',
+              )
+            }
+          }}
+          disabled={busy}
+        />
+        <div className="ml-auto flex items-center gap-2">
+          <ModelPicker
+            models={models}
+            current={currentModel}
+            freeOnly={settingsFreeOnly}
+            disabled={busy}
+            onSelect={(model) => {
+              const ref: AssistantModelRef = {
+                id: model.id,
+                providerID: model.providerId,
+              }
+              setCurrentModel(ref)
+              if (sessionId) void assistantApi.selectModel(sessionId, ref)
+            }}
+          />
+          {busy ? (
+            <Button size="sm" variant="outline" onClick={() => void stop()}>
+              <Square aria-hidden className="size-3.5" />
+              Stop
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      <div
+        ref={scrollRef}
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5"
+      >
+        {allMessages.length === 0 && !hasOutput ? (
+          <div className="m-auto max-w-md text-center">
+            <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-primary/10">
+              <Sparkles aria-hidden className="size-5 text-primary" />
+            </div>
+            <h2 className="font-semibold text-cyanotype-ink text-lg">
+              How can I help?
+            </h2>
+            <p className="mt-1 text-ink-2 text-sm">
+              {mode === 'ask'
+                ? 'Ask about the page in front of you. Ask mode never changes the page.'
+                : 'Describe a task. Agent mode can navigate, click and fill forms in its own tabs.'}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className="rounded-lg border border-border bg-background px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+                  onClick={() => setInput(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {allMessages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
+        ))}
+
+        {permissions.map((permission) => (
+          <PermissionCard
+            key={permission.id}
+            request={permission}
+            onRespond={(decision) => respondToPermission(permission, decision)}
+          />
+        ))}
+
+        {hasOutput ? (
+          <Message from="assistant">
+            <MessageContent>
+              {liveReasoning ? (
+                <details className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+                  <summary className="cursor-pointer text-ink-2 text-xs">
+                    Reasoning
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap text-ink-2 text-xs">
+                    {liveReasoning}
+                  </p>
+                </details>
+              ) : null}
+              {liveTools.length > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  {liveTools.map((tool) => (
+                    <ToolRow
+                      key={tool.id}
+                      name={tool.name}
+                      status={tool.status}
+                      input={tool.input}
+                      output={tool.output}
+                      error={tool.error}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {liveText ? (
+                <MessageResponse isAnimating={streaming}>
+                  {liveText}
+                </MessageResponse>
+              ) : null}
+            </MessageContent>
+          </Message>
+        ) : streaming ? (
+          <div className="flex items-center gap-2 text-ink-2 text-xs">
+            <Loader2 aria-hidden className="size-3.5 animate-spin" />
+            Thinking…
+          </div>
+        ) : null}
+
+        {error || createError ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive text-xs">
+            {error ?? createError}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="border-border border-t p-3">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+          className="flex items-end gap-2"
+        >
+          <Textarea
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                void submit()
+              }
+            }}
+            placeholder={
+              mode === 'ask'
+                ? 'Ask about this page…'
+                : 'Tell the agent what to do…'
+            }
+            rows={1}
+            className="max-h-40 min-h-10 resize-none"
+            disabled={creating}
+          />
+          <Button
+            type="submit"
+            size="icon"
+            disabled={busy || creating || !input.trim()}
+            aria-label="Send"
+          >
+            {creating || status === 'sending' ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <Send aria-hidden />
+            )}
+          </Button>
+        </form>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-2">
+          <span>
+            {mode === 'ask'
+              ? 'Read-only: Ask cannot change pages.'
+              : 'Agent works in agent-owned tabs; sensitive actions ask first.'}
+          </span>
+          {settingsFreeOnly ? (
+            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+              free-only
+            </Badge>
+          ) : null}
+          {!compact ? (
+            <span className="ml-auto hidden sm:inline">
+              Enter to send · Shift+Enter for a new line
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}

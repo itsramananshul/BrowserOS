@@ -10,6 +10,7 @@ import {
   History,
   House,
   type LucideIcon,
+  MessageSquareText,
   Plug,
   Settings,
   Sparkles,
@@ -26,6 +27,7 @@ export interface NavItem {
 /** Daily destinations, in the order people use them. */
 export const primaryNavItems: NavItem[] = [
   { name: 'Home', to: '/', icon: House },
+  { name: 'Assistant', to: '/assistant', icon: MessageSquareText },
   { name: 'Skills', to: '/skills', icon: Bookmark },
   { name: 'Connected agents', to: '/mcp', icon: Plug },
   { name: 'History', to: '/audit', icon: History },

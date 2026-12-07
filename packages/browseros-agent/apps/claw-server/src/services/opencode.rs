@@ -442,13 +442,12 @@ fn runtime_config_document(
         "browseros_read",
         "browseros_snapshot",
         "browseros_tabs",
-        "browseros_tab_groups",
         "browseros_history",
         "browseros_screenshot",
         "browseros_grep",
         "browseros_pdf",
-        "browseros_browser_profiles",
-        "browseros_browser_target",
+        "browseros_read_output",
+        "browseros_diff",
         "browseros_wait",
     ];
 

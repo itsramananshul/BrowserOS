@@ -148,6 +148,7 @@ impl OpenCodeAssistantClient {
         &self,
         search: Option<&str>,
         limit: Option<u32>,
+        directory: Option<&str>,
     ) -> AppResult<Vec<AssistantSession>> {
         let mut query: Vec<String> = Vec::new();
         if let Some(limit) = limit {
@@ -156,6 +157,11 @@ impl OpenCodeAssistantClient {
         query.push("order=desc".to_string());
         if let Some(search) = search.map(str::trim).filter(|s| !s.is_empty()) {
             query.push(format!("search={}", urlencoding::encode(search)));
+        }
+        if let Some(directory) = directory.map(str::trim).filter(|s| !s.is_empty()) {
+            // Keep the assistant's conversations separate from the user's
+            // ordinary OpenCode coding sessions.
+            query.push(format!("directory={}", urlencoding::encode(directory)));
         }
         let path = if query.is_empty() {
             "/api/session".to_string()

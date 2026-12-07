@@ -1,4 +1,4 @@
-﻿use std::{sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use claw_server::{
     config::Config,
@@ -115,7 +115,7 @@ async fn assistant_client_round_trips_sessions_and_models() -> anyhow::Result<()
     assert_eq!(session.agent.as_deref(), Some("browser-ask"));
 
     let listed = client
-        .list_sessions(Some("BrowserOS smoke"), Some(10))
+        .list_sessions(Some("BrowserOS smoke"), Some(10), None)
         .await
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     assert!(listed.iter().any(|s| s.id == session.id));
@@ -141,7 +141,7 @@ async fn assistant_client_round_trips_sessions_and_models() -> anyhow::Result<()
         .await
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     let after = client
-        .list_sessions(Some("BrowserOS smoke"), Some(10))
+        .list_sessions(Some("BrowserOS smoke"), Some(10), None)
         .await
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     assert!(!after.iter().any(|s| s.id == session.id));
