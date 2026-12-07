@@ -138,7 +138,7 @@ export function App() {
             (sessionId ? ({ id: sessionId } as AssistantSession) : null)
           }
           models={models.data ?? []}
-          settingsFreeOnly={settings.data?.freeOnly ?? true}
+          settingsFreeOnly={settings.data?.freeOnly ?? false}
           defaultModel={settings.data?.defaultModel ?? null}
           creating={creating}
           onCreateSession={createSession}
