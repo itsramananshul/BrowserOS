@@ -149,6 +149,7 @@ export function App() {
           }
           models={models.data ?? []}
           settingsFreeOnly={settings.data?.freeOnly ?? true}
+          defaultModel={settings.data?.defaultModel ?? null}
           mode={mode}
           onModeChange={setMode}
           creating={creating}

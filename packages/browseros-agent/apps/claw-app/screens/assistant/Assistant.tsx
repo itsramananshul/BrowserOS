@@ -347,6 +347,7 @@ export function Assistant() {
             }
             models={models.data ?? []}
             settingsFreeOnly={settings.data?.freeOnly ?? true}
+            defaultModel={settings.data?.defaultModel ?? null}
             mode={mode}
             onModeChange={setLocalMode}
             creating={creating}

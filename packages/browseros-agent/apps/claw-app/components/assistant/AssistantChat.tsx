@@ -56,6 +56,7 @@ export interface AssistantChatProps {
   session: AssistantSession | null
   models: AssistantModel[]
   settingsFreeOnly: boolean
+  defaultModel?: import('@/modules/assistant/assistant.types').AssistantModelRef | null
   mode: AssistantMode
   onModeChange: (mode: AssistantMode) => void
   creating?: boolean
@@ -463,6 +464,7 @@ export function AssistantChat({
   session,
   models,
   settingsFreeOnly,
+  defaultModel,
   mode,
   onModeChange,
   creating,
@@ -494,14 +496,14 @@ export function AssistantChat({
   const [pageContext, setPageContext] = useState<PageContext | null>(null)
   const [attachPage, setAttachPage] = useState(true)
   const [currentModel, setCurrentModel] = useState<AssistantModelRef | null>(
-    session?.model ?? null,
+    session?.model ?? defaultModel ?? null,
   )
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const consumedPrompt = useRef<string | null>(null)
 
   useEffect(() => {
-    setCurrentModel(session?.model ?? null)
-  }, [session?.model])
+    setCurrentModel(session?.model ?? defaultModel ?? null)
+  }, [session?.model, defaultModel])
 
   useEffect(() => {
     setAttachPage(mode === 'ask')
