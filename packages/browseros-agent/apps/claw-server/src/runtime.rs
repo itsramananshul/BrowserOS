@@ -337,8 +337,17 @@ impl AppRuntime {
             });
         }
 
-        if state.config.opencode_enabled {
-            tasks.push(BackgroundTask {
+        // The phone gateway is off unless the user enabled it; pairing is still
+        // required before it answers any assistant request.
+        tasks.push(BackgroundTask {
+            name: "remote gateway",
+            handle: tokio::spawn({
+                let gateway = state.remote.clone();
+                async move { gateway.serve().await }
+            }),
+        });
+
+        if state.config.opencode_enabled {            tasks.push(BackgroundTask {
                 name: "opencode runtime startup",
                 handle: tokio::spawn({
                     let state = state.clone();

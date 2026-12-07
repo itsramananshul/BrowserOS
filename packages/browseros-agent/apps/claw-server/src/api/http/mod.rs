@@ -32,6 +32,7 @@ mod live;
 mod plan;
 mod previews;
 mod recordings;
+mod remote;
 mod replay;
 mod screencasts;
 mod screenshots;
@@ -95,6 +96,15 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(assistant::get_settings).put(assistant::update_settings),
         )
         .route("/api/v1/assistant/models", get(assistant::models))
+        .route("/api/v1/remote/status", get(remote::status))
+        .route(
+            "/api/v1/remote/pairing",
+            post(remote::new_pairing_code),
+        )
+        .route(
+            "/api/v1/remote/devices/{device_id}",
+            axum::routing::delete(remote::revoke_device),
+        )
         .route(
             "/api/v1/assistant/memory",
             get(assistant::memory_list).post(assistant::memory_add),

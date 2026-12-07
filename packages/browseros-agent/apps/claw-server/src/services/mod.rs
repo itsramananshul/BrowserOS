@@ -38,3 +38,4 @@ pub mod assistant_settings;
 pub mod opencode;
 pub mod opencode_assistant;
 pub mod orchestrator;
+pub mod remote;

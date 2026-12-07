@@ -96,6 +96,8 @@ pub struct AppState {
     pub agents: Arc<crate::services::orchestrator::AgentRegistry>,
     /// Local-first personal memory (structured + searchable).
     pub memory: Arc<crate::db::memory::MemoryStore>,
+    /// Authenticated phone gateway; disabled unless enabled in settings.
+    pub remote: Arc<crate::services::remote::RemoteGateway>,
     /// Where a release build reads whether ultrafast is on sale; `None` sells without asking.
     pub plan_offer: Option<crate::services::plan_offer::FlagSource>,
     pub shutdown: ShutdownHandle,
@@ -363,6 +365,16 @@ impl AppState {
         let agents = Arc::new(crate::services::orchestrator::AgentRegistry::load(
             &config.browserclaw_dir,
         ));
+        let remote_settings =
+            crate::services::assistant_settings::load_from_dir(&config.browserclaw_dir);
+        let remote = Arc::new(
+            crate::services::remote::RemoteGateway::load(
+                &config.browserclaw_dir,
+                remote_settings.remote_enabled,
+                Some(remote_settings.remote_port),
+            )
+            .with_local_port(config.server_port),
+        );
         Ok(Self {
             config,
             audit_log,
@@ -410,6 +422,7 @@ impl AppState {
             assistant_settings,
             agents,
             memory,
+            remote,
             plan_offer: None,
             shutdown,
             migration,

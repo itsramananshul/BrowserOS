@@ -1,8 +1,8 @@
 ﻿# Progress
 
 ## Current phase
-Phase 4 (memory + persistence) — implemented and verified across restarts.
-Phase 5 (remote phone access) is next.
+Phase 6 (stability and release preparation) — all V1 feature areas now exist;
+hardening, contract codegen, and end-to-end acceptance remain.
 
 ## Completed
 
@@ -107,6 +107,18 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 - Verified across a real restart: memory survived, was injected into a new
   conversation, and disappeared from prompts after deletion.
 
+### Phase 5 — remote phone access
+- `services/remote.rs`: opt-in LAN gateway with single-use 6-digit pairing,
+  hashed bearer tokens, device list/revocation, and a narrow proxy that exposes
+  only `/api/v1/assistant/*` (SSE included). Raw OpenCode/MCP/CDP are never
+  exposed.
+- `services/remote_app.html`: installable mobile PWA (pairing, conversation
+  list, chat with streaming, approvals, agents/tasks view).
+- Desktop settings: remote toggle plus pairing-code and device revocation UI.
+- Verified: enabled gateway on port 9410 (Tailscale address shown), 401 without
+  a token, PWA served, pairing produced a 64-char token, paired device listed,
+  and a conversation started/sent/answered through the remote gateway.
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
@@ -161,6 +173,14 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
     exposed a race where a second agent started before its MCP tool catalog was
     ready; the runner now waits for `browseros` MCP status `connected` before
     creating the session.
+- Remote gateway (server 9212, gateway 9410):
+  - status: enabled, `urls: ["http://100.69.39.55:9410"]`.
+  - `GET /` → 200 (PWA); unauthenticated assistant call → 401.
+  - pairing code → 64-char token; paired device listed and revocable.
+  - authenticated `GET /assistant/sessions` → conversations.
+  - new conversation through the gateway: "Reply with exactly: phone works"
+    returned "phone works".
+  - wrong bearer token → 401.
 
 ## Known gaps / next
 - Live tool activity shows the tool call without its name: OpenCode's

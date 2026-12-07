@@ -141,4 +141,6 @@ export interface AssistantSettings {
   maxAgentsPerTask: number
   taskBudgetUsd: number
   memoryEnabled: boolean
+  remoteEnabled: boolean
+  remotePort: number
 }

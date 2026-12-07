@@ -31,6 +31,9 @@ pub struct AssistantSettings {
     pub task_budget_usd: f64,
     /// Memory is opt-in per conversation in the UI; this disables it globally.
     pub memory_enabled: bool,
+    /// Phone access over the LAN. Off by default; requires pairing.
+    pub remote_enabled: bool,
+    pub remote_port: u16,
 }
 
 impl Default for AssistantSettings {
@@ -43,6 +46,8 @@ impl Default for AssistantSettings {
             max_agents_per_task: 8,
             task_budget_usd: 0.0,
             memory_enabled: true,
+            remote_enabled: false,
+            remote_port: 9410,
         }
     }
 }
