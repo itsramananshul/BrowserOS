@@ -7,26 +7,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { resolveApiBaseUrl } from '@/modules/api/client'
 
-export interface MemoryItem {
-  id: string
-  kind: string
-  content: string
-  source: string
-  sourceUrl?: string | null
-  userConfirmed: boolean
-  pinned: boolean
-  createdAt: number
-  updatedAt: number
-}
+export type { MemoryItem, NewMemory } from './assistant.types'
 
-export interface NewMemory {
-  kind?: string
-  content: string
-  source?: string
-  sourceUrl?: string
-  userConfirmed?: boolean
-  pinned?: boolean
-}
+import type { MemoryItem, NewMemory } from './assistant.types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveApiBaseUrl()

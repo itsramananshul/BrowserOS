@@ -108,7 +108,7 @@ export function AssistantSettingsSection() {
             onChange={(event) => {
               const value = event.target.value
               if (!value) {
-                persist({ ...draft, defaultModel: null })
+                persist({ ...draft, defaultModel: undefined })
                 return
               }
               const found = visibleModels.find(
@@ -118,7 +118,7 @@ export function AssistantSettingsSection() {
                 ...draft,
                 defaultModel: found
                   ? { id: found.id, providerID: found.providerId }
-                  : null,
+                  : undefined,
               })
             }}
             className="h-9 max-w-[240px] rounded-md border border-border bg-background px-2 text-sm"

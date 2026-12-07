@@ -2,59 +2,25 @@
  * @license
  * Copyright 2026 BrowserOS
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Agent and task control-plane calls. DTOs come from the generated
+ * `@browseros/claw-api` contract via `assistant.types`.
  */
 
 import { resolveApiBaseUrl } from '@/modules/api/client'
-import type { AssistantModelRef } from './assistant.types'
+import type {
+  AgentRecord,
+  AssistantModelRef,
+  TaskRecord,
+} from './assistant.types'
 
-export type AgentStatus =
-  | 'queued'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'interrupted'
-
-export type TaskStatus =
-  | 'planning'
-  | 'running'
-  | 'synthesizing'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-
-export interface AgentActivity {
-  at: number
-  kind: string
-  detail: string
-}
-
-export interface AgentRecord {
-  id: string
-  name: string
-  task: string
-  status: AgentStatus
-  parentTaskId?: string | null
-  sessionId?: string | null
-  modelId?: string | null
-  providerId?: string | null
-  result?: string | null
-  error?: string | null
-  activity: AgentActivity[]
-  created: number
-  updated: number
-}
-
-export interface TaskRecord {
-  id: string
-  prompt: string
-  status: TaskStatus
-  agentIds: string[]
-  result?: string | null
-  error?: string | null
-  created: number
-  updated: number
-}
+export type {
+  AgentActivity,
+  AgentRecord,
+  AgentStatus,
+  TaskRecord,
+  TaskStatus,
+} from './assistant.types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveApiBaseUrl()

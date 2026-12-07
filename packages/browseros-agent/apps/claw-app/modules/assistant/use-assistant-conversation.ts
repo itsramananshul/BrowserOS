@@ -155,7 +155,7 @@ export function useAssistantConversation(sessionId: string | null) {
                   id: `${event.tool_name ?? 'tool'}_${tools.length}`,
                   name: event.tool_name ?? 'tool',
                   status: 'running',
-                  input: event.input,
+                  input: event.input as string | undefined,
                   startedAt: Date.now(),
                 },
               ])

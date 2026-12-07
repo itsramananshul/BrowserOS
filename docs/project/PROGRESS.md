@@ -133,6 +133,12 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 - Packaged as a separate dev build; the installed BrowserOS was left untouched
   (user request).
 
+- **UI migration:** `assistant.types.ts` now aliases the generated
+  `@browseros/claw-api` DTOs (sessions, messages, tools, models, settings,
+  memory, agents, tasks, permissions, remote status). Agent, memory and remote
+  clients reuse those types; only the SSE event union remains hand-written.
+  Evidence: `bunx tsc --noEmit` and `bun run build` pass.
+
 - **Isolation test:** `agent_isolation_smoke` opens two independent MCP
   sessions against the live BrowserOS (server 9211, browser CDP 9110), gives each
   its own tab, and asserts: each tab appears only under its owner's "Your tabs";

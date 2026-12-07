@@ -6,14 +6,9 @@
 
 import { resolveApiBaseUrl } from '@/modules/api/client'
 
-export interface RemoteStatus {
-  enabled: boolean
-  port: number
-  urls: string[]
-  pairingCode?: string | null
-  pairingExpiresAt?: number | null
-  devices: { id: string; name: string; created: number }[]
-}
+export type { RemoteStatus } from './assistant.types'
+
+import type { RemoteStatus } from './assistant.types'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveApiBaseUrl()

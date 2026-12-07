@@ -3,78 +3,50 @@
  * Copyright 2026 BrowserOS
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Product-facing assistant types. Mirrors the normalized DTOs returned by
- * claw-server's /api/v1/assistant routes.
+ * Assistant types come from the generated `@browseros/claw-api` contract.
+ * Only the streaming event union is defined here: it describes the SSE
+ * transport, not the REST schema.
  */
 
-export type AssistantMode = 'ask' | 'agent'
+import type {
+  AssistantAgent as GeneratedAgent,
+  AssistantAgentActivity as GeneratedAgentActivity,
+  AssistantAgentStatusEnum as GeneratedAgentStatus,
+  AssistantMemoryItem as GeneratedMemoryItem,
+  AssistantMessage as GeneratedMessage,
+  AssistantMode as GeneratedMode,
+  AssistantModel as GeneratedModel,
+  AssistantModelRef as GeneratedModelRef,
+  AssistantNewMemory as GeneratedNewMemory,
+  AssistantPermissionRequest as GeneratedPermission,
+  RemoteStatus as GeneratedRemoteStatus,
+  AssistantSession as GeneratedSession,
+  AssistantSettings as GeneratedSettings,
+  AssistantTask as GeneratedTask,
+  AssistantTaskStatusEnum as GeneratedTaskStatus,
+  AssistantTokenUsage as GeneratedTokenUsage,
+  AssistantToolCall as GeneratedToolCall,
+} from '@browseros/claw-api'
 
-export interface AssistantModelRef {
-  id: string
-  providerID: string
-  variant?: string
-}
+export type AssistantMode = GeneratedMode
+export type AssistantModelRef = GeneratedModelRef
+export type AssistantTokenUsage = GeneratedTokenUsage
+export type AssistantSession = GeneratedSession
+export type AssistantMessage = GeneratedMessage
+export type AssistantToolCall = GeneratedToolCall
+export type AssistantModel = GeneratedModel
+export type AssistantSettings = GeneratedSettings
+export type PermissionRequest = GeneratedPermission
+export type MemoryItem = GeneratedMemoryItem
+export type NewMemory = GeneratedNewMemory
+export type AgentRecord = GeneratedAgent
+export type AgentActivity = GeneratedAgentActivity
+export type AgentStatus = GeneratedAgentStatus
+export type TaskRecord = GeneratedTask
+export type TaskStatus = GeneratedTaskStatus
+export type RemoteStatus = GeneratedRemoteStatus
 
-export interface AssistantModel {
-  id: string
-  modelId: string
-  providerId: string
-  name: string
-  family?: string | null
-  enabled: boolean
-  status?: string | null
-  tools: boolean
-  vision: boolean
-  contextWindow?: number | null
-  outputLimit?: number | null
-  costInput?: number | null
-  costOutput?: number | null
-  free: boolean
-  local: boolean
-}
-
-export interface TokenUsage {
-  input: number
-  output: number
-  reasoning: number
-  cacheRead: number
-  cacheWrite: number
-}
-
-export interface AssistantSession {
-  id: string
-  title?: string | null
-  parentId?: string | null
-  agent?: string | null
-  model?: AssistantModelRef | null
-  directory?: string | null
-  created?: number | null
-  updated?: number | null
-  costUsd: number
-  tokens: TokenUsage
-}
-
-export interface AssistantToolCall {
-  id: string
-  name: string
-  status: string
-  input?: unknown
-  output?: string | null
-  error?: string | null
-}
-
-export interface AssistantMessage {
-  id: string
-  role: 'user' | 'assistant'
-  created: number
-  text: string
-  reasoning: string
-  tools: AssistantToolCall[]
-  model?: AssistantModelRef | null
-  costUsd: number
-  tokens: TokenUsage
-  error?: string | null
-}
+export type PermissionDecision = 'once' | 'always' | 'reject'
 
 export type AssistantStreamEvent =
   | { type: 'connected' }
@@ -121,26 +93,3 @@ export type AssistantStreamEvent =
   | { type: 'completed'; session_id: string; raw: unknown }
   | { type: 'failed'; session_id: string; error: string; raw: unknown }
   | { type: 'interrupted'; session_id: string; raw: unknown }
-
-export interface PermissionRequest {
-  id: string
-  sessionID: string
-  action: string
-  resources: string[]
-  metadata?: unknown
-  message?: string | null
-}
-
-export type PermissionDecision = 'once' | 'always' | 'reject'
-
-export interface AssistantSettings {
-  freeOnly: boolean
-  defaultMode: AssistantMode
-  defaultModel?: AssistantModelRef | null
-  maxConcurrentAgents: number
-  maxAgentsPerTask: number
-  taskBudgetUsd: number
-  memoryEnabled: boolean
-  remoteEnabled: boolean
-  remotePort: number
-}
