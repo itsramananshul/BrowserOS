@@ -235,6 +235,12 @@ pub(super) async fn create_session(
             ));
         }
     }
+    if model_ref.is_none() {
+        // No explicit or configured model: pick a free catalog model instead
+        // of letting OpenCode fall back to its own default, which may name a
+        // retired model and fail the turn before it starts.
+        model_ref = eligible_model(&client, None).await.ok().flatten();
+    }
     let session = client
         .create_session(CreateAssistantSessionRequest {
             title: body.title,

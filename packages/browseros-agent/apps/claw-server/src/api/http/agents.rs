@@ -91,7 +91,33 @@ async fn default_model(
     if settings.default_model.is_some() {
         return Ok(settings.default_model.clone());
     }
-    Ok(None)
+    // With no configured default, leaving the model unset makes OpenCode use
+    // its own global default, which can point at a retired model. Pick a
+    // discovered free, tool-capable model instead so a spawned agent can run
+    // without silently spending money.
+    let client = state
+        .opencode
+        .assistant_client(&state.config)
+        .await
+        .map_err(|e| e.to_string())?;
+    // The catalog can be empty for a few seconds while providers warm up, and a
+    // concurrent spawn would otherwise fall through to OpenCode's own default.
+    let mut models = Vec::new();
+    for _ in 0..20 {
+        models = client.list_models().await.map_err(|e| e.to_string())?;
+        if !models.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Ok(models
+        .into_iter()
+        .find(|m| m.enabled && m.tools && (m.free || m.local))
+        .map(|m| OpenCodeModelRef {
+            id: m.id,
+            provider_id: m.provider_id,
+            variant: None,
+        }))
 }
 
 async fn spawn_agent(
