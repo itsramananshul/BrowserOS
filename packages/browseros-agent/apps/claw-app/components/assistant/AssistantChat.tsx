@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
+  Globe,
   Loader2,
   Search,
   Send,
@@ -41,6 +42,11 @@ import type {
   AssistantSession,
   PermissionRequest,
 } from '@/modules/assistant/assistant.types'
+import {
+  type PageContext,
+  promptWithPageContext,
+  readActivePageContext,
+} from '@/modules/assistant/page-context'
 import { useAssistantConversation } from '@/modules/assistant/use-assistant-conversation'
 
 export interface AssistantChatProps {
@@ -450,6 +456,8 @@ export function AssistantChat({
   } = useAssistantConversation(sessionId)
   const [input, setInput] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
+  const [pageContext, setPageContext] = useState<PageContext | null>(null)
+  const [attachPage, setAttachPage] = useState(true)
   const [currentModel, setCurrentModel] = useState<AssistantModelRef | null>(
     session?.model ?? null,
   )
@@ -461,14 +469,56 @@ export function AssistantChat({
   }, [session?.model])
 
   useEffect(() => {
+    setAttachPage(mode === 'ask')
+  }, [mode])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      void readActivePageContext().then((context) => {
+        if (!cancelled) setPageContext(context)
+      })
+    }
+    load()
+    const onActivated = () => load()
+    const onUpdated = (_tabId: number, info: { status?: string }) => {
+      if (info.status === 'complete') load()
+    }
+    try {
+      chrome.tabs?.onActivated?.addListener(onActivated)
+      chrome.tabs?.onUpdated?.addListener(onUpdated)
+    } catch {
+      // Not running as an extension.
+    }
+    return () => {
+      cancelled = true
+      try {
+        chrome.tabs?.onActivated?.removeListener(onActivated)
+        chrome.tabs?.onUpdated?.removeListener(onUpdated)
+      } catch {
+        // Ignore teardown when Chrome APIs are absent.
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     if (!initialPrompt || !sessionId) return
     if (consumedPrompt.current === initialPrompt) return
     consumedPrompt.current = initialPrompt
     void (async () => {
-      await send(initialPrompt)
+      await send(
+        promptWithPageContext(initialPrompt, attachPage ? pageContext : null),
+      )
       onInitialPromptConsumed?.()
     })()
-  }, [initialPrompt, sessionId, send, onInitialPromptConsumed])
+  }, [
+    initialPrompt,
+    sessionId,
+    send,
+    onInitialPromptConsumed,
+    attachPage,
+    pageContext,
+  ])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new output
   useEffect(() => {
@@ -491,7 +541,7 @@ export function AssistantChat({
       return
     }
     setInput('')
-    await send(text)
+    await send(promptWithPageContext(text, attachPage ? pageContext : null))
   }
 
   const allMessages = [...messages, ...optimistic]
@@ -631,6 +681,31 @@ export function AssistantChat({
       </div>
 
       <div className="border-border border-t p-3">
+        {pageContext ? (
+          <button
+            type="button"
+            onClick={() => setAttachPage((attached) => !attached)}
+            className={cn(
+              'mb-2 flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors',
+              attachPage
+                ? 'border-primary/30 bg-primary/5 text-ink'
+                : 'border-border bg-transparent text-ink-2 hover:bg-muted',
+            )}
+          >
+            <Globe aria-hidden className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              {pageContext.title || pageContext.url}
+            </span>
+            {pageContext.selectedText ? (
+              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                selection
+              </Badge>
+            ) : null}
+            <span className="shrink-0 font-medium">
+              {attachPage ? 'attached' : 'attach page'}
+            </span>
+          </button>
+        ) : null}
         <form
           onSubmit={(event) => {
             event.preventDefault()
