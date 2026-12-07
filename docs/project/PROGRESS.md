@@ -140,9 +140,15 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
   are reported; and a cross-agent read is explicitly flagged "belongs to another
   agent". Evidence: `cargo test ... --test agent_isolation_smoke -- --ignored` →
   1 passed.
-  **Limitation:** upstream BrowserOS MCP deliberately permits cross-agent reads
-  ("You are allowed to use it; leave it as you found it"). Strict refusal is not
-  provided upstream and needs a new owner guard in claw-server.
+  **Strict mode:** `guards::agent_isolation` (enabled with
+  `CLAW_STRICT_AGENT_ISOLATION=1`) refuses any tool targeting another agent's
+  page before dispatch; `run` is refused because its page access cannot be
+  checked up front. With strict mode on, the test asserts `read` and `snapshot`
+  against the other agent's page both fail. Evidence: 1 passed against our
+  server + installed BrowserOS CDP 9110.
+  Strict mode is opt-in: upstream's default remains label-only so `run` keeps
+  working; the product can enable it for isolated agent tasks at the cost of
+  script-based browsing.
 
 ### V1 acceptance status (honest)
 | # | Test | Status |

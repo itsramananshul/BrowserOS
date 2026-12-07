@@ -265,6 +265,7 @@ pub struct NamedToolObserver {
 // the user's tabs and on other agents' tabs; it is simply told whose they are, by
 // `effects::page_ownership_notice`. See that module for why.
 const GUARDS: &[ToolGuard] = &[
+    guards::agent_isolation::guard,
     guards::captcha_busy::guard,
     guards::person_control::guard,
     guards::navigate_scheme::guard,

@@ -33,10 +33,11 @@
   are single-use/5-minute; device tokens stored as SHA-256 hashes; revocation works.
 - Page content and memory are wrapped as untrusted data in prompts.
 
-## Known isolation limitation (V1)
-BrowserOS MCP isolates agents by **session and tab-group ownership**, but explicitly
-allows one agent to read another agent's page ("You are allowed to use it; leave it
-as you found it"). The automated isolation test therefore proves separate sessions,
-separate ownership labels and separate tab groups, and that cross-agent access is
-flagged as another agent's page — it does **not** prove refusal. Strict refusal
-requires a new owner guard in `claw-server` (dispatch-level), which is pending.
+## Isolation boundary (V1)
+BrowserOS MCP treats page ownership as a label by default. The fork adds an
+env-gated strict guard (`CLAW_STRICT_AGENT_ISOLATION=1`) that refuses any tool
+targeting another agent's page before dispatch. Under strict mode the automated
+isolation test proves `read` and `snapshot` against another agent's tab fail.
+Tradeoff: strict mode also refuses `run`, because a script's page access cannot
+be verified before execution. Default upstream behaviour is unchanged so
+script-driven browsing keeps working.

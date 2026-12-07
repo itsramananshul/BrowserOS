@@ -226,28 +226,25 @@ async fn two_mcp_sessions_have_separate_ownership_and_tab_groups() -> anyhow::Re
         "the other agent's tab should be attributed to its owner"
     );
 
-    // Cross-agent reads are deliberately allowed by BrowserOS MCP, but the
-    // page must never be attributed to this agent and must carry the
-    // other-owner notice. Strict denial would require a new upstream guard.
+    // Strict isolation (CLAW_STRICT_AGENT_ISOLATION=1 on the server) must
+    // refuse every tool that targets another agent's page.
     if let Some(page) = page_id(line_a) {
-        let read = b
-            .call("read", json!({ "page": page }))
-            .await
-            .expect("upstream MCP allows cross-agent reads");
-        assert!(
-            read.contains("belongs to another agent"),
-            "cross-agent read must be flagged as another agent's page"
-        );
+        for tool in ["read", "snapshot"] {
+            let result = b.call(tool, json!({ "page": page })).await;
+            assert!(
+                result.is_err(),
+                "agent B must be refused on agent A's page {page} via {tool}: {result:?}"
+            );
+        }
     }
     if let Some(page) = page_id(line_b) {
-        let read = a
-            .call("read", json!({ "page": page }))
-            .await
-            .expect("upstream MCP allows cross-agent reads");
-        assert!(
-            read.contains("belongs to another agent"),
-            "cross-agent read must be flagged as another agent's page"
-        );
+        for tool in ["read", "snapshot"] {
+            let result = a.call(tool, json!({ "page": page })).await;
+            assert!(
+                result.is_err(),
+                "agent A must be refused on agent B's page {page} via {tool}: {result:?}"
+            );
+        }
     }
 
     if let Some(page) = page_id(line_a) {
