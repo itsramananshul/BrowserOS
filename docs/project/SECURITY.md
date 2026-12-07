@@ -25,3 +25,18 @@
 ## Implementation notes
 - Enforce in Rust backend before dispatching MCP/OpenCode tool calls.
 - Add tests for prompt-injection attempts and cross-agent access denial.
+
+## Implemented in V1 (as built)
+- OpenCode bound to loopback, per-process password; assistant API keeps credentials server-side.
+- Generated agent config denies shell, edit, read, write, patch, code mode, skills, subagents.
+- Remote gateway off by default; only `/api/v1/assistant/*` proxied; pairing codes
+  are single-use/5-minute; device tokens stored as SHA-256 hashes; revocation works.
+- Page content and memory are wrapped as untrusted data in prompts.
+
+## Known isolation limitation (V1)
+BrowserOS MCP isolates agents by **session and tab-group ownership**, but explicitly
+allows one agent to read another agent's page ("You are allowed to use it; leave it
+as you found it"). The automated isolation test therefore proves separate sessions,
+separate ownership labels and separate tab groups, and that cross-agent access is
+flagged as another agent's page — it does **not** prove refusal. Strict refusal
+requires a new owner guard in `claw-server` (dispatch-level), which is pending.

@@ -133,6 +133,34 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 - Packaged as a separate dev build; the installed BrowserOS was left untouched
   (user request).
 
+- **Isolation test:** `agent_isolation_smoke` opens two independent MCP
+  sessions against the live BrowserOS (server 9211, browser CDP 9110), gives each
+  its own tab, and asserts: each tab appears only under its owner's "Your tabs";
+  the other agent's tab is attributed to its owner; tab groups differ when both
+  are reported; and a cross-agent read is explicitly flagged "belongs to another
+  agent". Evidence: `cargo test ... --test agent_isolation_smoke -- --ignored` →
+  1 passed.
+  **Limitation:** upstream BrowserOS MCP deliberately permits cross-agent reads
+  ("You are allowed to use it; leave it as you found it"). Strict refusal is not
+  provided upstream and needs a new owner guard in claw-server.
+
+### V1 acceptance status (honest)
+| # | Test | Status |
+|---|---|---|
+| 1 | Native assistant | PASS (UI + live streaming) |
+| 2 | Current-page understanding | PARTIAL (page context attaches; live summary not re-run) |
+| 3 | Browser automation | PASS (real `example.com` read in installed BrowserOS) |
+| 4 | Parallel agents | PASS (planner + 2 agents + synthesis; real browser) |
+| 5 | Manual agent creation | PASS (`POST /assistant/agents`, completed) |
+| 6 | Persistent memory | PASS (restart, retrieval, delete) |
+| 7 | Conversation persistence | PARTIAL (OpenCode history survives restart; UI restore not re-tested) |
+| 8 | Remote phone control | PASS (pairing + conversation through gateway; PWA served) |
+| 9 | Remote approval | NOT RUN (gateway proxies approvals; not exercised) |
+| 10 | Free-only execution | PASS (paid model 409; free pinned) |
+| 11 | Security | PARTIAL (gateway/path/token tests pass; injection suite not run) |
+| 12 | Failure recovery | PARTIAL (agent cancel/restart state handled; runtime kill not re-run) |
+| 13 | Normal browsing | PARTIAL (separate tab ownership observed; long mixed-use run not done) |
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
