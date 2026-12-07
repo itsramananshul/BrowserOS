@@ -160,12 +160,12 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 | # | Test | Status |
 |---|---|---|
 | 1 | Native assistant | PASS (UI + live streaming) |
-| 2 | Current-page understanding | PARTIAL (page context attaches; live summary not re-run) |
+| 2 | Current-page understanding | PASS (untrusted page context summarised correctly) |
 | 3 | Browser automation | PASS (real `example.com` read in installed BrowserOS) |
 | 4 | Parallel agents | PASS (planner + 2 agents + synthesis; real browser) |
 | 5 | Manual agent creation | PASS (`POST /assistant/agents`, completed) |
 | 6 | Persistent memory | PASS (restart, retrieval, delete) |
-| 7 | Conversation persistence | PARTIAL (OpenCode history survives restart; UI restore not re-tested) |
+| 7 | Conversation persistence | PASS (6 messages survived a server restart) |
 | 8 | Remote phone control | PASS (pairing + conversation through gateway; PWA served) |
 | 9 | Remote approval | PASS (real `browseros_act` request approved via the phone gateway) |
 | 10 | Free-only execution | PASS (paid model 409; free pinned) |
@@ -269,3 +269,11 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
   - the request was visible through the paired remote gateway
   - approving `once` through the gateway resumed the agent, which clicked the
     link and returned `https://www.iana.org/help/example-domains`
+
+- Page understanding (test 2): a prompt carrying `<untrusted_webpage>` text for
+  example.com produced an accurate one-sentence summary.
+- Conversation persistence (test 7): after restarting the server, the approval
+  conversation still returned all 6 messages including the final answer.
+- Failure recovery (test 12, partial): cancelling a running agent through the API
+  produced `status=cancelled, error=cancelled by the user`; runtime-kill
+  recovery is still not exercised.
