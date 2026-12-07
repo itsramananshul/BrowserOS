@@ -39,7 +39,7 @@ pub struct AssistantSettings {
 impl Default for AssistantSettings {
     fn default() -> Self {
         Self {
-            free_only: true,
+            free_only: false,
             default_mode: AssistantMode::Ask,
             default_model: None,
             max_concurrent_agents: 4,
@@ -138,9 +138,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_free_only_with_conservative_agent_limits() {
+    fn defaults_leave_free_only_as_an_opt_in_with_conservative_agent_limits() {
         let settings = AssistantSettings::default();
-        assert!(settings.free_only);
+        assert!(!settings.free_only);
         assert_eq!(settings.max_concurrent_agents, 4);
         assert_eq!(settings.max_agents_per_task, 8);
         assert!(settings.memory_enabled);

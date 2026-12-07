@@ -35,11 +35,13 @@ Mapped to master prompt tests 1-13: native assistant, current-page understanding
 
 ## As built (2026-12-07)
 - Assistant lives in `apps/claw-app` (`/assistant` workspace and `sidepanel.html`),
-  with Ask (`browser-ask`) and Agent (`browser-agent`) modes.
+  with one composer: questions run on the read-only `browser-ask` agent, and tasks
+  switch to `browser-agent` automatically without a visible mode control.
 - Model catalog shows every discovered model with a price badge. Free-only mode
-  is the safe default in `assistant_settings.rs` (`freeOnly: true`); with it on,
-  paid models stay visible but are disabled and labelled "blocked by free-only".
-  The portable fork currently has free-only off so all 63 models are selectable.
+  is an explicit opt-in, off by default in `assistant_settings.rs`
+  (`freeOnly: false`), so every model is selectable on a fresh install. When the
+  user turns it on, paid models stay visible but are disabled and labelled
+  "blocked by free-only".
 - Model default stays persisted and is used for new conversations.
 - Local limitation: hosted billing is unreachable on the portable fork, so
   `GET /api/v1/plan/pricing` answers 503; the UI hides the Pro banner and the

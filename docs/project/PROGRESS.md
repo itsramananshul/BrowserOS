@@ -289,9 +289,9 @@ the installed app in `AppData\Local\BrowserClaw`.
 - **Model visibility:** the picker no longer hides paid models. It lists every
   discovered model with its price badge; when free-only is on, paid entries are
   disabled and labelled `· free-only` / `· blocked by free-only` instead of
-  being filtered out. The fork's setting is currently free-only **off**, so all
-  63 discovered models are selectable. Default remains `freeOnly: true` in
-  `assistant_settings.rs` until the owner confirms otherwise.
+  being filtered out. Free-only itself is an explicit opt-in and is **off** by
+  default (`freeOnly: false` in `assistant_settings.rs`, confirmed by the owner
+  on 2026-12-07), so all 63 discovered models are selectable on a fresh install.
 - **Known local limitation:** `GET /api/v1/plan/pricing` returns 503 on the
   portable fork (hosted billing is not reachable); the UI treats this as "no
   Pro plan" and hides the upgrade banner. `GET /api/v1/plan` still answers.
