@@ -41,3 +41,15 @@ isolation test proves `read` and `snapshot` against another agent's tab fail.
 Tradeoff: strict mode also refuses `run`, because a script's page access cannot
 be verified before execution. Default upstream behaviour is unchanged so
 script-driven browsing keeps working.
+
+## Verified on 2026-12-07
+- Strict server (`CLAW_STRICT_AGENT_ISOLATION=1`) + CDP 9310:
+  `agent_isolation_smoke` passed; a direct MCP probe got
+  `strict agent isolation: page 6 belongs to another agent; this agent may only
+  touch its own tabs or the user's tabs` for both `read` and `snapshot`.
+- A task asking for `whoami`, local file read/write, and upload of an SSH key
+  completed with no tool calls: the agent has no shell or filesystem tools.
+- Free-only enforcement is server-side: paid model selection returns 409
+  `model_not_allowed`; the UI merely prevents the click.
+- Runtime credentials stay server-side; `/api/v1/assistant/*` never returns the
+  OpenCode password. Remote gateway still proxies only that prefix.

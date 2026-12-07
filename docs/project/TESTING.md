@@ -26,3 +26,23 @@
 
 ## V1 acceptance mapping
 - Test 1-13 from master spec tracked in PROGRESS with evidence (logs/screenshots/tests).
+
+## Final V1 run (2026-12-07)
+- `cargo test -p claw-server` targeted suites: config (34), opencode services
+  (13), assistant settings (3), dependency boundaries (11), canonical routes
+  (53), remote (3), opencode_assistant (10) — all pass.
+- `cargo test -p claw-server --test opencode_runtime_smoke -- --ignored` — pass
+  (managed runtime healthy, 63 models, session round-trip).
+- Strict isolation:
+  `BROWSEROS_MCP_URL=http://127.0.0.1:9215/mcp cargo test -p claw-server
+  --test agent_isolation_smoke -- --ignored` — 1 passed, including cross-agent
+  `read`/`snapshot` refusal.
+- `bun run typecheck`, `bun run build`, `bun run codegen:claw-api:check` — pass.
+- Runtime kill: killed `opencode serve` mid-turn; stream ended with `error`,
+  runtime restarted (new pid), follow-up message `completed`.
+- Parallel agents: 3 agents ran concurrently on the portable fork; user tabs
+  kept the same id/URL and answered CDP title probes in 2-5 ms throughout.
+- Security probe: shell/file/upload request completed with `TOOL_EVENTS []`.
+- Portable fork limitation: `/api/v1/plan/pricing` → 503 (hosted billing
+  unreachable); expected, UI degrades to no Pro banner.
+

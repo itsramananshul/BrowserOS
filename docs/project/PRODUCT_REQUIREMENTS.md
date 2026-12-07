@@ -33,6 +33,18 @@ Transform BrowserOS neo (fork) into a stable, local-first, model-independent AI 
 ## Acceptance criteria (V1)
 Mapped to master prompt tests 1-13: native assistant, current-page understanding, browser automation, parallel agents, manual agent creation, persistent memory, conversation persistence, remote phone control, remote approval, free-only execution, security, failure recovery, normal browsing during agent runs.
 
+## As built (2026-12-07)
+- Assistant lives in `apps/claw-app` (`/assistant` workspace and `sidepanel.html`),
+  with Ask (`browser-ask`) and Agent (`browser-agent`) modes.
+- Model catalog shows every discovered model with a price badge. Free-only mode
+  is the safe default in `assistant_settings.rs` (`freeOnly: true`); with it on,
+  paid models stay visible but are disabled and labelled "blocked by free-only".
+  The portable fork currently has free-only off so all 63 models are selectable.
+- Model default stays persisted and is used for new conversations.
+- Local limitation: hosted billing is unreachable on the portable fork, so
+  `GET /api/v1/plan/pricing` answers 503; the UI hides the Pro banner and the
+  rest of the app is unaffected.
+
 ## Current baseline (audited 2026-12-07)
 - Repo is BrowserOS monorepo; neo agent platform is packages/browseros-agent (Rust claw-server, WXT React claw-app, TS server/pp, MCP/CDP crates).
 - Existing capabilities: MCP browser tools, session/audit/replay, agent tab groups/workspaces, harness MCP integration (includes OpenCode MCP config), settings, diagnostics, extension background/content scripts.

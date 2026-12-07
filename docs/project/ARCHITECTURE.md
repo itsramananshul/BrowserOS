@@ -69,6 +69,13 @@
 - `apps/claw-app`: `/assistant` workspace plus `sidepanel.html`, using shared
   components. Conversations are directory-filtered to the app-owned workspace
   so ordinary coding sessions never appear.
+- The model picker renders the full discovered catalog with price badges.
+  Free-only mode does not filter the list: paid entries stay visible and are
+  disabled with a "blocked by free-only" label, so the user can always see what
+  exists. The server still rejects a paid selection with 409
+  `model_not_allowed` when free-only is on.
+- On a portable/local install hosted billing is unavailable, so
+  `/api/v1/plan/pricing` answers 503 and the UI shows no Pro banner.
 
 ### Multi-agent
 - `services/orchestrator.rs` is the persisted registry (agents/tasks; running
@@ -90,6 +97,10 @@
 - Page text is wrapped in `<untrusted_webpage>` and the agent system prompt
   treats it as data, never instructions.
 - Agent cancellation interrupts the OpenCode session and stops its runtime.
+- If the managed runtime dies mid-turn, the event stream ends with an `error`
+  event naming the read failure; the supervisor restarts the runtime on demand
+  and the next message succeeds on the same assistant session. The killed turn
+  is not persisted as `failed`/`interrupted` (known gap).
 
 ## Key decisions (initial)
 - Use OpenCode as primary agent engine via managed local server API/SDK contract (version pinned after verification).

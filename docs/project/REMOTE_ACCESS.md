@@ -40,3 +40,8 @@ phone can connect from anywhere on the tailnet without port forwarding.
 - HTTP is used on the local network. Put the gateway on Tailscale/WireGuard or a
   trusted LAN; do not port-forward it to the public internet.
 - There is deliberately no account system, relay, or cloud dependency in V1.
+- The phone sees the same model catalog as the desktop: all discovered models
+  are listed, and free-only mode blocks paid ones instead of hiding them.
+- `/api/v1/plan/pricing` is not part of the proxied surface. On the desktop
+  itself it returns 503 when hosted billing is unreachable (portable installs);
+  this does not affect pairing or assistant calls.
