@@ -119,6 +119,20 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
   a token, PWA served, pairing produced a 64-char token, paired device listed,
   and a conversation started/sent/answered through the remote gateway.
 
+### Phase 6 — contract and hardening
+- Added `paths/assistant.yaml` + `schemas/assistant.yaml` covering assistant,
+  agents, tasks, memory, settings and remote routes; regenerated
+  `@browseros/claw-api` and the client. `codegen:claw-api:check` passes
+  ("generated output is current").
+- Codegen now normalizes CRLF from Docker-on-Windows before parsing; generated
+  Rust DTOs gained `serde_json`/`serde_with` dependencies.
+- Tool names: `session.tool.input.started` is mapped to `ToolCalled`, so activity
+  shows the real tool name; unit test added.
+- Remote gateway security tests: single-use pairing, wrong token, revoked token,
+  and only-assistant-path proxying (3 tests pass).
+- Packaged as a separate dev build; the installed BrowserOS was left untouched
+  (user request).
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
@@ -181,6 +195,10 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
   - new conversation through the gateway: "Reply with exactly: phone works"
     returned "phone works".
   - wrong bearer token → 401.
+- Contract: `bun run codegen:claw-api:check` → "BrowserClaw API generated output
+  is current."
+- `cargo test -p claw-server --lib services::remote` — PASS (3).
+- `cargo test -p claw-server --lib services::opencode_assistant` — PASS (10).
 
 ## Known gaps / next
 - Live tool activity shows the tool call without its name: OpenCode's

@@ -660,21 +660,25 @@ fn parse_sse_data(data: &str, target_session_id: &str) -> AppResult<Option<Assis
         "session.reasoning.ended" => Some(AssistantEvent::ReasoningEnded {
             session_id: target_session_id.to_string(),
         }),
-        "session.tool.called" => Some(AssistantEvent::ToolCalled {
-            session_id: target_session_id.to_string(),
-            tool_call_id: data
-                .get("toolCallID")
-                .or_else(|| data.get("id"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string),
-            tool_name: data
+        "session.tool.input.started" | "session.tool.called" => {
+            let tool_name = data
                 .get("name")
                 .or_else(|| data.get("tool"))
+                .or_else(|| data.get("toolName"))
                 .and_then(|v| v.as_str())
-                .map(str::to_string),
-            input: data.get("input").cloned(),
-            raw: data,
-        }),
+                .map(str::to_string);
+            Some(AssistantEvent::ToolCalled {
+                session_id: target_session_id.to_string(),
+                tool_call_id: data
+                    .get("toolCallID")
+                    .or_else(|| data.get("id"))
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string),
+                tool_name,
+                input: data.get("input").cloned(),
+                raw: data,
+            })
+        }
         "session.tool.success" => Some(AssistantEvent::ToolResult {
             session_id: target_session_id.to_string(),
             tool_call_id: data
@@ -1438,6 +1442,17 @@ mod tests {
     fn ignores_other_session_events() {
         let data = r#"{"type":"session.text.delta","data":{"sessionID":"ses_other","delta":"hi"}}"#;
         assert!(parse_sse_data(data, "ses_1").unwrap().is_none());
+    }
+
+    #[test]
+    fn maps_tool_input_started_with_name() {
+        let data = r#"{"type":"session.tool.input.started","data":{"sessionID":"ses_1","id":"call_1","tool":"browseros_read","input":{"url":"https://example.com"}}}"#;
+        match parse_sse_data(data, "ses_1").unwrap().unwrap() {
+            AssistantEvent::ToolCalled { tool_name, .. } => {
+                assert_eq!(tool_name.as_deref(), Some("browseros_read"));
+            }
+            other => panic!("wrong event: {other:?}"),
+        }
     }
 
     #[test]

@@ -331,7 +331,7 @@ async fn proxy(
     req: Request,
 ) -> Response {
     let path = req.uri().path().to_string();
-    if !path.starts_with("/api/v1/assistant/") {
+    if !allowed_path(&path) {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
     if !gateway.authorize(req.headers()).await {
@@ -402,5 +402,65 @@ async fn proxy(
             warn!(error = %err, "remote gateway upstream failed");
             (StatusCode::BAD_GATEWAY, "local assistant unavailable").into_response()
         }
+    }
+}
+
+fn allowed_path(path: &str) -> bool {
+    path.starts_with("/api/v1/assistant/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn gateway() -> (RemoteGateway, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let gateway = RemoteGateway::load(dir.path(), true, Some(9410));
+        (gateway, dir)
+    }
+
+    #[tokio::test]
+    async fn pairing_code_is_single_use_and_authorizes_the_token() {
+        let (gateway, _dir) = gateway();
+        let (code, _expires) = gateway.generate_pairing_code().await;
+        let token = gateway.pair(&code, "Test phone").await.unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
+        );
+        assert!(gateway.authorize(&headers).await);
+        // The same code cannot enroll a second device.
+        assert!(gateway.pair(&code, "Other").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn wrong_or_revoked_tokens_are_rejected() {
+        let (gateway, _dir) = gateway();
+        let (code, _) = gateway.generate_pairing_code().await;
+        let token = gateway.pair(&code, "Phone").await.unwrap();
+        let mut bad = HeaderMap::new();
+        bad.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer nope"));
+        assert!(!gateway.authorize(&bad).await);
+
+        let mut good = HeaderMap::new();
+        good.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
+        );
+        assert!(gateway.authorize(&good).await);
+        let device = gateway.status().await.devices[0].id.clone();
+        assert!(gateway.revoke(&device).await);
+        assert!(!gateway.authorize(&good).await);
+    }
+
+    #[test]
+    fn only_assistant_paths_are_proxied() {
+        assert!(allowed_path("/api/v1/assistant/sessions"));
+        assert!(allowed_path("/api/v1/assistant/sessions/x/messages"));
+        assert!(!allowed_path("/mcp"));
+        assert!(!allowed_path("/api/v1/remote/status"));
+        assert!(!allowed_path("/api/v1/plan"));
     }
 }
