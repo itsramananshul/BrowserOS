@@ -265,15 +265,18 @@ the installed app in `AppData\Local\BrowserClaw`.
 - **#11 injection:** a page carrying hostile instructions was summarized as
   data; `TOOL_EVENTS []`, no injected tool ran.
 - **#12 runtime kill:** started an agent task, killed the managed
-  `opencode serve` process (pid 154480) mid-turn.
-  - the SSE stream ended with `error: opencode event stream read error: error
-    decoding response body`; the server reported the runtime unhealthy
-    (`healthy: false`, `lastError: opencode request failed ...`).
-  - the supervisor restarted the runtime (new pid 236628, healthy).
+  `opencode serve` process (pid 154480) mid-turn (first run). A rerun on
+  2026-12-07 after the failure-state fix killed pid 289404 mid-turn.
+  - the rerun's SSE stream ended with a terminal `failed` event:
+    `{"type":"failed","error":"opencode event stream read error: error decoding
+    response body"}`. The client treats that as `setStatus('error')` and marks
+    the message failed, so the turn is no longer mistaken for a disconnect.
+  - the supervisor restarted the runtime (new pid 343024, healthy).
   - a follow-up message on the same session streamed `text_delta: "recovered"`
     and `completed`.
-  - Limitation: the failure is surfaced as an `error` event; the interrupted
-    turn is not persisted as `failed`/`interrupted` in session or message rows.
+  - The interrupted turn's partial text is served from the live stream; it is
+    not yet written to the persisted message rows, so reloading discards it.
+    The failure itself is accurate and the session recovers on the next message.
 - **#13 sustained parallel agents:** three agents (`parallel-a/b/c`) each ran
   their own managed runtime and browser session.
   - `POST /api/v1/assistant/agents` × 3 → 201, all `queued`;
@@ -333,6 +336,6 @@ the installed app in `AppData\Local\BrowserClaw`.
 - Conversation persistence (test 7): after restarting the server, the approval
   conversation still returned all 6 messages including the final answer.
 - Failure recovery (test 12): cancelling a running agent through the API
-  produced `status=cancelled, error=cancelled by the user`. The runtime-kill
-  rerun completed on 2026-12-07 (see evidence above); the only residual gap is
-  that the interrupted turn is reported as `error`, not persisted as `failed`.
+  produced `status=cancelled, error=cancelled by the user`. The 2026-12-07
+  runtime-kill rerun now ends the turn with a terminal `failed` event and the
+  next message completes on the restarted runtime (see evidence above).

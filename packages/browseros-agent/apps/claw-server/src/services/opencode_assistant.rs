@@ -465,7 +465,15 @@ impl OpenCodeAssistantClient {
         let client = self.clone();
         tokio::spawn(async move {
             if let Err(err) = client.run_event_loop(&session_id, tx.clone()).await {
-                let _ = tx.send(Err(err));
+                // The managed runtime dying mid-turn is a failed turn, not a
+                // transport-level error: report it as a terminal Failed event so
+                // the UI marks the message failed and can retry. A plain error
+                // event left the turn looking merely disconnected.
+                let _ = tx.send(Ok(AssistantEvent::Failed {
+                    session_id: session_id.clone(),
+                    error: err.to_string(),
+                    raw: Value::Null,
+                }));
             }
         });
         Ok(rx)
@@ -568,6 +576,15 @@ impl OpenCodeAssistantClient {
                 let _ = tx.send(Ok(event));
             }
         }
+
+        // Reaching here means the upstream stream closed without a terminal
+        // event. Report that as a failed turn instead of leaving the UI
+        // waiting on a stream that will never speak again.
+        let _ = tx.send(Ok(AssistantEvent::Failed {
+            session_id: session_id.to_string(),
+            error: "opencode event stream ended before the turn completed".to_string(),
+            raw: Value::Null,
+        }));
 
         Ok(())
     }
