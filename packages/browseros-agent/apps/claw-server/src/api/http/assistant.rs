@@ -29,7 +29,10 @@ use std::{convert::Infallible, time::Duration};
 async fn client_for(state: &AppState) -> Result<OpenCodeAssistantClient, crate::error::AppError> {
     let (base_url, password) = state.opencode.connection_info(&state.config).await?;
     let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(60))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        // No total timeout: this client also holds long-lived SSE streams.
+        // A read timeout still bounds a stalled non-streaming request.
+        .read_timeout(std::time::Duration::from_secs(600))
         .build()
         .map_err(|e| {
             crate::error::AppError::Internal(format!("failed to build OpenCode HTTP client: {e}"))

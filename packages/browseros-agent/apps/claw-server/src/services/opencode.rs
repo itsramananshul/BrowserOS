@@ -18,6 +18,15 @@ const DEFAULT_OPENCODE_PORT: u16 = 43111;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_POLL: Duration = Duration::from_millis(300);
 
+/// Serializes writing the shared app-managed config when several agent
+/// runtimes start at once.
+static CONFIG_WRITE_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
+    std::sync::OnceLock::new();
+
+fn config_write_lock() -> &'static tokio::sync::Mutex<()> {
+    CONFIG_WRITE_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenCodeStatus {
@@ -159,6 +168,13 @@ impl OpenCodeService {
         self.start(config).await
     }
 
+    /// Returns the managed runtime credentials only if the process is running.
+    pub async fn connection_if_running(&self) -> Option<(String, String)> {
+        let inner = self.inner.lock().await;
+        let proc = inner.process.as_ref()?;
+        Some((proc.base_url.clone(), proc.password.clone()))
+    }
+
     /// Returns the managed OpenCode base URL and basic-auth password for internal proxy use.
     /// Does not expose credentials outside the backend.
     pub async fn connection_info(&self, config: &Config) -> AppResult<(String, String)> {
@@ -173,7 +189,8 @@ impl OpenCodeService {
     ) -> AppResult<crate::services::opencode_assistant::OpenCodeAssistantClient> {
         let (base_url, password) = self.connection_info(config).await?;
         let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(60))
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(600))
             .build()
             .map_err(|e| AppError::Internal(format!("build assistant client: {e}")))?;
         Ok(crate::services::opencode_assistant::OpenCodeAssistantClient::new(
@@ -198,8 +215,10 @@ impl OpenCodeService {
         tokio::fs::create_dir_all(&data_dir)
             .await
             .map_err(|e| AppError::Internal(format!("create opencode data dir: {e}")))?;
-        let config_path = write_runtime_config(config).await?;
-
+        let config_path = {
+            let _guard = config_write_lock().lock().await;
+            write_runtime_config(config).await?
+        };
         let mut cmd = Command::new(&binary);
         cmd.arg("serve")
             .arg("--hostname").arg("127.0.0.1")

@@ -1,0 +1,108 @@
+/**
+ * @license
+ * Copyright 2026 BrowserOS
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { resolveApiBaseUrl } from '@/modules/api/client'
+import type { AssistantModelRef } from './assistant.types'
+
+export type AgentStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted'
+
+export type TaskStatus =
+  | 'planning'
+  | 'running'
+  | 'synthesizing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+
+export interface AgentActivity {
+  at: number
+  kind: string
+  detail: string
+}
+
+export interface AgentRecord {
+  id: string
+  name: string
+  task: string
+  status: AgentStatus
+  parentTaskId?: string | null
+  sessionId?: string | null
+  modelId?: string | null
+  providerId?: string | null
+  result?: string | null
+  error?: string | null
+  activity: AgentActivity[]
+  created: number
+  updated: number
+}
+
+export interface TaskRecord {
+  id: string
+  prompt: string
+  status: TaskStatus
+  agentIds: string[]
+  result?: string | null
+  error?: string | null
+  created: number
+  updated: number
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = await resolveApiBaseUrl()
+  const response = await fetch(`${base}${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+  })
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const body = (await response.json()) as {
+        error?: { message?: string }
+      }
+      message = body.error?.message ?? message
+    } catch {
+      // keep the status message
+    }
+    throw new Error(message)
+  }
+  if (response.status === 204) return undefined as T
+  const body = (await response.json()) as { data: T }
+  return body.data
+}
+
+export const agentsApi = {
+  startTask: (
+    prompt: string,
+    model?: AssistantModelRef | null,
+    maxAgents?: number,
+  ) =>
+    request<TaskRecord>('/api/v1/assistant/tasks', {
+      method: 'POST',
+      body: JSON.stringify({ prompt, model: model ?? undefined, maxAgents }),
+    }),
+
+  task: (id: string) => request<TaskRecord>(`/api/v1/assistant/tasks/${id}`),
+
+  taskAgents: (id: string) =>
+    request<AgentRecord[]>(`/api/v1/assistant/tasks/${id}/agents`),
+
+  tasks: () => request<TaskRecord[]>('/api/v1/assistant/tasks'),
+
+  agents: () => request<AgentRecord[]>('/api/v1/assistant/agents'),
+
+  agent: (id: string) => request<AgentRecord>(`/api/v1/assistant/agents/${id}`),
+
+  cancelAgent: (id: string) =>
+    request<unknown>(`/api/v1/assistant/agents/${id}/cancel`, {
+      method: 'POST',
+    }),
+}

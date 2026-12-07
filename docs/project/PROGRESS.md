@@ -1,8 +1,8 @@
 ﻿# Progress
 
 ## Current phase
-Phase 2 (native assistant interface) — working in the neo extension. Phase 3
-(multi-agent) is next.
+Phase 3 (multi-agent orchestration) — core flow verified end-to-end. Memory and
+remote access are next.
 
 ## Completed
 
@@ -82,6 +82,20 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
 - Verified via headless Chrome screenshots of both the workspace and the
   420px side panel.
 
+### Phase 3 — multi-agent orchestration (core verified)
+- `services/orchestrator.rs`: persisted agent/task registry; running records
+  become `interrupted` on restart; terminal agents cannot be cancelled.
+- `api/http/agents.rs`: planner session → JSON plan → parallel agents →
+  result collection → synthesis; bounded by `maxConcurrentAgents` and
+  `maxAgentsPerTask`; per-agent cancel.
+- Every agent runs on its own managed OpenCode runtime, so it gets its own MCP
+  connection and its own BrowserOS browser session/tab group.
+- `apps/claw-app`: "Run with parallel agents" in Agent mode and a task dashboard
+  at `/assistant/tasks/:id` with live agent cards, activity, per-agent results,
+  cancellation and the combined answer.
+- Verified with a live planner + 2 agents + synthesis using the pinned free
+  model (see evidence below).
+
 ## Tests performed (evidence)
 - `cargo check -p claw-server --all-targets` — PASS.
 - `cargo test -p claw-server --lib config::tests` — PASS (34).
@@ -107,26 +121,37 @@ Probed a real `opencode serve` and read `/openapi.json`. Confirmed:
     (`mcp session initialized ... agent=opencode-quick-rabbit`).
   - `GET /api/v1/assistant/sessions` returned only the app-owned conversation
     (1 row), not the user's coding sessions.
+- Multi-agent live run (server 9210, headless Chrome on CDP 9005):
+  - `POST /api/v1/assistant/tasks` returned `planning`.
+  - Planner produced two named agents ("France capital", "Japan capital").
+  - Both ran concurrently on `subq-savant-1.4-free` with independent sessions
+    and independent OpenCode runtimes; activity recorded.
+  - Both completed; task moved through `running` → `synthesizing` →
+    `completed` and returned a combined answer that flagged the unverified
+    part, instead of pretending the page had been read.
+  - Hitting `Browser.getTabs`/`Browser.createTab` failed on plain headless
+    Chrome: these are BrowserOS Chromium calls, so real tab-group automation
+    must be validated in a BrowserOS build (documented limitation).
 
 ## Known gaps / next
-- Agent mode is wired end-to-end at the API level but not yet validated against
-  a live browser in this environment (no Chromium with CDP on port 9005 here).
-- Tab context attach (current tab / selection) is not wired into the composer.
-- Message edit/resend and regenerate are not exposed yet.
-- Permissions: backend surfaces OpenCode permission requests and the UI can
-  approve/reject them; the BrowserOS MCP tool bridge must also enforce
-  sensitive-action policy (Phase 3).
-- OpenCode runs with the user's data directory so provider credentials work.
-  Sessions are directory-filtered, but a separate profile/config review is
-  still required (SECURITY.md).
+- Browser actions (navigate/click/type) could not be exercised in this
+  environment: plain Chrome lacks BrowserOS CDP calls (`Browser.getTabs`,
+  `Browser.createTab`). Validation requires a built BrowserOS Chromium.
+- Live tool activity shows the tool call without its name: OpenCode's
+  `session.tool.called` event omits the name. Read it from
+  `session.tool.input.started` or history next.
+- Tab context attach works (active page/selection) but multi-tab selection is
+  not wired.
+- Message edit/resend and regenerate are basic (prefill + re-ask).
+- Memory, remote gateway/PWA and audits are not started.
 - OpenAPI contract entries + generated TS DTOs for the new routes: pending.
-- Multi-agent orchestration, memory, remote PWA: not started.
+- Assistant sessions run from the user's OpenCode data directory (needed for
+  providers); they are directory-filtered in the UI. A dedicated profile is
+  still a security review item.
 
 ## Next steps
-1. Attach the active tab + selection as composer context; verify Ask summarises
-   a real page.
-2. Add message edit/resend + regenerate.
-3. Add assistant settings UI (free-only, default model, agent limits).
-4. Add OpenAPI contract entries + regenerate `@browseros/claw-api`.
-5. Phase 3: orchestrator + parallel agents with tab-group workspaces.
-6. Phase 4: memory + recovery. Phase 5: remote gateway + PWA.
+1. Fix live tool names and show per-agent tab-group/workspace identity.
+2. Validate browser automation against a BrowserOS Chromium build.
+3. Phase 4: memory (SQLite + FTS), conversation search, restart recovery.
+4. Phase 5: authenticated remote gateway + responsive PWA + pairing.
+5. Add contract DTOs/codegen and security/audit tests.

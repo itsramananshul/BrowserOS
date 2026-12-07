@@ -46,6 +46,51 @@
 - Remote gateway never exposes raw OpenCode/MCP/CDP ports; auth + device revocation + short-lived pairing.
 - Treat page/tool/external content as untrusted; prompt-injection defenses and redaction.
 
+## As built (V1, in progress)
+
+### Runtime and agent engine
+- `services/opencode.rs` manages `opencode serve` on loopback with a
+  per-process password. It writes an app-managed `opencode.json` into
+  `.browserclaw/` and passes it via `OPENCODE_CONFIG`, which OpenCode merges
+  over the user's global config (provider credentials remain usable).
+- The generated config registers the BrowserOS MCP server, denies shell/edit/
+  read/code-mode/subagents/skills, and defines two primary agents:
+  `browser-ask` (read/observe tools only) and `browser-agent` (all
+  `browseros_*` tools).
+- One managed runtime serves ordinary chat. In free-only mode the app pins a
+  verified zero-cost model as OpenCode's default so titles/summaries/compaction
+  cannot silently use a paid model.
+
+### Assistant surface
+- `services/opencode_assistant.rs` is the typed client/normalizer (sessions,
+  messages, tools, reasoning, tokens/cost, models, permissions, SSE events).
+- `api/http/assistant.rs` exposes `/api/v1/assistant/*`; the UI never sees
+  OpenCode credentials.
+- `apps/claw-app`: `/assistant` workspace plus `sidepanel.html`, using shared
+  components. Conversations are directory-filtered to the app-owned workspace
+  so ordinary coding sessions never appear.
+
+### Multi-agent
+- `services/orchestrator.rs` is the persisted registry (agents/tasks; running
+  records become `interrupted` on restart).
+- `api/http/agents.rs` implements planning (JSON plan from a read-only agent),
+  parallel agent execution, bounded concurrency, cancellation, result
+  collection and synthesis.
+- **Isolation:** every agent gets its own managed OpenCode runtime. Each runtime
+  opens its own MCP connection, so claw-server gives it a separate browser
+  session/tab group. Agents cannot see each other's tabs through the MCP layer.
+- The dashboard at `/assistant/tasks/:id` polls task + agent state, shows live
+  activity, per-agent results and the synthesized answer.
+
+### Security boundaries
+- Browser agents run via BrowserOS MCP tools only; shell, filesystem edits,
+  reads, code mode, skills and subagents are denied in config, not just prompts.
+- Free-only mode is enforced at session creation and before every prompt; paid
+  models return 409 `model_not_allowed`.
+- Page text is wrapped in `<untrusted_webpage>` and the agent system prompt
+  treats it as data, never instructions.
+- Agent cancellation interrupts the OpenCode session and stops its runtime.
+
 ## Key decisions (initial)
 - Use OpenCode as primary agent engine via managed local server API/SDK contract (version pinned after verification).
 - Reuse existing claw-server session/audit/tab-group infrastructure for agent workspaces and history.

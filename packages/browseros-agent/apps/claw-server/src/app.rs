@@ -92,6 +92,8 @@ pub struct AppState {
     pub opencode: Arc<crate::services::opencode::OpenCodeService>,
     /// Persisted assistant policy (free-only mode, defaults, budgets).
     pub assistant_settings: Arc<crate::services::assistant_settings::AssistantSettingsStore>,
+    /// Multi-agent registry and per-agent runtime handles.
+    pub agents: Arc<crate::services::orchestrator::AgentRegistry>,
     /// Where a release build reads whether ultrafast is on sale; `None` sells without asking.
     pub plan_offer: Option<crate::services::plan_offer::FlagSource>,
     pub shutdown: ShutdownHandle,
@@ -355,6 +357,9 @@ impl AppState {
                 &config.browserclaw_dir,
             ),
         );
+        let agents = Arc::new(crate::services::orchestrator::AgentRegistry::load(
+            &config.browserclaw_dir,
+        ));
         Ok(Self {
             config,
             audit_log,
@@ -400,6 +405,7 @@ impl AppState {
             decisions,
             opencode,
             assistant_settings,
+            agents,
             plan_offer: None,
             shutdown,
             migration,

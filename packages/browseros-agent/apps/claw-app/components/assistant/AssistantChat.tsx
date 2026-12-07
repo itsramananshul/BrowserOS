@@ -10,11 +10,14 @@ import {
   CircleAlert,
   Globe,
   Loader2,
+  Pencil,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
   Square,
+  Users,
   Wrench,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -61,6 +64,8 @@ export interface AssistantChatProps {
     model: AssistantModelRef | null,
     prompt: string,
   ) => Promise<void>
+  /** Starts a parallel multi-agent task and navigates to it. */
+  onDelegate?: (prompt: string) => Promise<void>
   initialPrompt?: string | null
   onInitialPromptConsumed?: () => void
   compact?: boolean
@@ -304,13 +309,31 @@ function ToolRow({
   )
 }
 
-function MessageBubble({ message }: { message: AssistantMessage }) {
+function MessageBubble({
+  message,
+  onEdit,
+  onRetry,
+}: {
+  message: AssistantMessage
+  onEdit?: (text: string) => void
+  onRetry?: () => void
+}) {
   if (message.role === 'user') {
     return (
       <Message from="user">
         <MessageContent>
           <p className="whitespace-pre-wrap">{message.text}</p>
         </MessageContent>
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={() => onEdit(message.text)}
+            className="ml-auto inline-flex items-center gap-1 text-[11px] text-ink-2 hover:text-ink"
+          >
+            <Pencil aria-hidden className="size-3" />
+            Edit
+          </button>
+        ) : null}
       </Message>
     )
   }
@@ -346,6 +369,16 @@ function MessageBubble({ message }: { message: AssistantMessage }) {
         ) : null}
         {message.error ? (
           <p className="text-destructive text-xs">{message.error}</p>
+        ) : null}
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex w-fit items-center gap-1 text-[11px] text-ink-2 hover:text-ink"
+          >
+            <RotateCcw aria-hidden className="size-3" />
+            Regenerate
+          </button>
         ) : null}
       </MessageContent>
     </Message>
@@ -434,6 +467,7 @@ export function AssistantChat({
   onModeChange,
   creating,
   onCreateSession,
+  onDelegate,
   initialPrompt,
   onInitialPromptConsumed,
   compact,
@@ -456,6 +490,7 @@ export function AssistantChat({
   } = useAssistantConversation(sessionId)
   const [input, setInput] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
+  const [delegating, setDelegating] = useState(false)
   const [pageContext, setPageContext] = useState<PageContext | null>(null)
   const [attachPage, setAttachPage] = useState(true)
   const [currentModel, setCurrentModel] = useState<AssistantModelRef | null>(
@@ -545,6 +580,8 @@ export function AssistantChat({
   }
 
   const allMessages = [...messages, ...optimistic]
+  const lastUser = [...allMessages].reverse().find((m) => m.role === 'user')
+  const lastMessage = allMessages[allMessages.length - 1]
   const hasOutput = Boolean(liveText || liveReasoning || liveTools.length)
   const streaming = status === 'streaming' || status === 'sending'
 
@@ -621,7 +658,23 @@ export function AssistantChat({
         ) : null}
 
         {allMessages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble
+            key={message.id}
+            message={message}
+            onEdit={
+              !busy && message.role === 'user'
+                ? (text) => setInput(text)
+                : undefined
+            }
+            onRetry={
+              !busy &&
+              message === lastMessage &&
+              message.role === 'assistant' &&
+              lastUser
+                ? () => void send(lastUser.text)
+                : undefined
+            }
+          />
         ))}
 
         {permissions.map((permission) => (
@@ -731,6 +784,36 @@ export function AssistantChat({
             className="max-h-40 min-h-10 resize-none"
             disabled={creating}
           />
+          {onDelegate ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              aria-label="Run with parallel agents"
+              title="Run with parallel agents"
+              disabled={busy || creating || delegating || !input.trim()}
+              onClick={async () => {
+                setDelegating(true)
+                try {
+                  await onDelegate(input.trim())
+                  setInput('')
+                } catch (err) {
+                  setCreateError(
+                    err instanceof Error ? err.message : String(err),
+                  )
+                } finally {
+                  setDelegating(false)
+                }
+              }}
+              className={cn(mode !== 'agent' && 'hidden')}
+            >
+              {delegating ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Users aria-hidden />
+              )}
+            </Button>
+          ) : null}
           <Button
             type="submit"
             size="icon"

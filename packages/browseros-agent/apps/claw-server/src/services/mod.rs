@@ -37,3 +37,4 @@ pub mod extension_updates;
 pub mod assistant_settings;
 pub mod opencode;
 pub mod opencode_assistant;
+pub mod orchestrator;

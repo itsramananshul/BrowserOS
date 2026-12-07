@@ -19,6 +19,7 @@ import { AssistantChat } from '@/components/assistant/AssistantChat'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { agentsApi } from '@/modules/assistant/agents.client'
 import { assistantApi } from '@/modules/assistant/assistant.client'
 import {
   useAssistantModels,
@@ -350,6 +351,10 @@ export function Assistant() {
             onModeChange={setLocalMode}
             creating={creating}
             onCreateSession={createSession}
+            onDelegate={async (prompt) => {
+              const task = await agentsApi.startTask(prompt)
+              navigate(`/assistant/tasks/${task.id}`)
+            }}
             initialPrompt={pendingPrompt}
             onInitialPromptConsumed={() => setPendingPrompt(null)}
           />

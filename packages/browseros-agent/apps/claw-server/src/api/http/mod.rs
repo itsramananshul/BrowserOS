@@ -20,6 +20,7 @@ use tracing::{Instrument, info, info_span};
 use ulid::Ulid;
 
 pub(crate) mod audit;
+mod agents;
 mod assistant;
 mod claude_desktop;
 mod cockpit;
@@ -94,6 +95,27 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(assistant::get_settings).put(assistant::update_settings),
         )
         .route("/api/v1/assistant/models", get(assistant::models))
+        .route(
+            "/api/v1/assistant/agents",
+            get(agents::list).post(agents::spawn),
+        )
+        .route(
+            "/api/v1/assistant/agents/{agent_id}",
+            get(agents::get),
+        )
+        .route(
+            "/api/v1/assistant/agents/{agent_id}/cancel",
+            post(agents::cancel),
+        )
+        .route(
+            "/api/v1/assistant/tasks",
+            get(agents::list_tasks).post(agents::start_task),
+        )
+        .route("/api/v1/assistant/tasks/{task_id}", get(agents::get_task))
+        .route(
+            "/api/v1/assistant/tasks/{task_id}/agents",
+            get(agents::task_agents),
+        )
         .route("/api/v1/system", get(system::info))
         .route(
             "/api/v1/extension/update-ready",

@@ -5,6 +5,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Page } from '@/components/layout/Page'
 import { Analytics } from '@/modules/analytics/Analytics'
 import { Assistant } from '@/screens/assistant/Assistant'
+import { TaskRun } from '@/screens/assistant/TaskRun'
 import { Audit } from '@/screens/audit/Audit'
 import { Cockpit } from '@/screens/cockpit/Cockpit'
 import { Mcp } from '@/screens/mcp/Mcp'
@@ -24,6 +25,7 @@ export function App() {
           <Route path="/" element={<Cockpit />} />
           <Route path="/assistant" element={<Assistant />} />
           <Route path="/assistant/:sessionId" element={<Assistant />} />
+          <Route path="/assistant/tasks/:taskId" element={<TaskRun />} />
           <Route path="/mcp" element={<Mcp />} />
           <Route
             path="/diagnostics"
