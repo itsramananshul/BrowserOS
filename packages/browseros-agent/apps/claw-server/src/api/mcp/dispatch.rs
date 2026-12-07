@@ -2507,10 +2507,12 @@ mod tests {
         // agents' tabs. This assertion exists so the guard that used to refuse them
         // cannot be reintroduced without someone deleting this line on purpose. The
         // fourth guard, person_control, refuses only a page the person took over
-        // from the working overlay, whoever owns it.
+        // from the working overlay, whoever owns it. The fifth, agent_isolation, is
+        // the opt-in strict guard: it refuses another agent's page only when
+        // CLAW_STRICT_AGENT_ISOLATION=1 and never refuses the user's own tabs.
         assert_eq!(
             GUARDS.len(),
-            4,
+            5,
             "a guard was added. Ownership must not be one of them: it informs, it never blocks"
         );
         assert_eq!(
