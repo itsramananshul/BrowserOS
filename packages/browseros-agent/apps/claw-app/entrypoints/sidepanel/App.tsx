@@ -29,7 +29,6 @@ const ACTIVE_SESSION_KEY = 'browseros.assistant.activeSession'
 export function App() {
   const queryClient = useQueryClient()
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [mode, setMode] = useState<AssistantMode>('ask')
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -48,10 +47,6 @@ export function App() {
     else localStorage.removeItem(ACTIVE_SESSION_KEY)
   }, [sessionId])
 
-  useEffect(() => {
-    if (settings.data?.defaultMode) setMode(settings.data.defaultMode)
-  }, [settings.data?.defaultMode])
-
   const sessionQuery = useQuery({
     queryKey: ['assistant', 'session', sessionId],
     queryFn: () => assistantApi.session(sessionId as string),
@@ -62,11 +57,6 @@ export function App() {
     sessions.data?.find((item) => item.id === sessionId) ??
     sessionQuery.data ??
     null
-
-  useEffect(() => {
-    if (session?.agent === 'browser-agent') setMode('agent')
-    else if (session?.agent === 'browser-ask') setMode('ask')
-  }, [session?.agent])
 
   const createSession = async (
     nextMode: AssistantMode,
@@ -150,8 +140,6 @@ export function App() {
           models={models.data ?? []}
           settingsFreeOnly={settings.data?.freeOnly ?? true}
           defaultModel={settings.data?.defaultModel ?? null}
-          mode={mode}
-          onModeChange={setMode}
           creating={creating}
           onCreateSession={createSession}
           initialPrompt={pendingPrompt}

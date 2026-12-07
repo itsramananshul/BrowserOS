@@ -114,9 +114,8 @@ function SessionRow({
             {session.title || 'New conversation'}
           </span>
           <span className="block truncate text-[11px] text-ink-2">
-            {session.agent === 'browser-agent' ? 'Agent' : 'Ask'}
-            {session.model ? ` · ${session.model.id.split('/').pop()}` : ''}
-            {` · ${relativeTime(session.updated ?? session.created)}`}
+            {session.model ? `${session.model.id.split('/').pop()} · ` : ''}
+            {relativeTime(session.updated ?? session.created)}
           </span>
         </span>
       </button>
@@ -167,7 +166,6 @@ export function Assistant() {
   const sessions = useAssistantSessions(deferredSearch)
   const models = useAssistantModels()
   const settings = useAssistantSettings()
-  const [localMode, setLocalMode] = useState<AssistantMode>('ask')
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -183,23 +181,8 @@ export function Assistant() {
   }, [sessions.data, sessionId, sessionQuery.data])
 
   useEffect(() => {
-    if (!sessionId) {
-      setPendingPrompt(null)
-      const fallback = settings.data?.defaultMode
-      if (fallback) setLocalMode(fallback)
-    }
-  }, [sessionId, settings.data?.defaultMode])
-
-  useEffect(() => {
-    if (session?.agent === 'browser-agent') setLocalMode('agent')
-    else if (session?.agent === 'browser-ask') setLocalMode('ask')
-  }, [session?.agent])
-
-  const mode: AssistantMode = session
-    ? session.agent === 'browser-agent'
-      ? 'agent'
-      : 'ask'
-    : localMode
+    if (!sessionId) setPendingPrompt(null)
+  }, [sessionId])
 
   const createSession = async (
     nextMode: AssistantMode,
@@ -348,8 +331,6 @@ export function Assistant() {
             models={models.data ?? []}
             settingsFreeOnly={settings.data?.freeOnly ?? true}
             defaultModel={settings.data?.defaultModel ?? null}
-            mode={mode}
-            onModeChange={setLocalMode}
             creating={creating}
             onCreateSession={createSession}
             onDelegate={async (prompt) => {

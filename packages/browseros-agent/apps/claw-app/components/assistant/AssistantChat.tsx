@@ -45,6 +45,7 @@ import type {
   AssistantSession,
   PermissionRequest,
 } from '@/modules/assistant/assistant.types'
+import { agentForMode, inferMode } from '@/modules/assistant/auto-mode'
 import {
   type PageContext,
   promptWithPageContext,
@@ -59,8 +60,6 @@ export interface AssistantChatProps {
   defaultModel?:
     | import('@/modules/assistant/assistant.types').AssistantModelRef
     | null
-  mode: AssistantMode
-  onModeChange: (mode: AssistantMode) => void
   creating?: boolean
   onCreateSession?: (
     mode: AssistantMode,
@@ -223,37 +222,6 @@ function ModelPicker({
         </p>
       </PopoverContent>
     </Popover>
-  )
-}
-
-function ModeToggle({
-  mode,
-  onChange,
-  disabled,
-}: {
-  mode: AssistantMode
-  onChange: (mode: AssistantMode) => void
-  disabled?: boolean
-}) {
-  return (
-    <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5">
-      {(['ask', 'agent'] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(value)}
-          className={cn(
-            'rounded-[5px] px-2.5 py-1 font-medium text-xs transition-colors',
-            mode === value
-              ? 'bg-background text-ink shadow-sm'
-              : 'text-ink-2 hover:text-ink',
-          )}
-        >
-          {value === 'ask' ? 'Ask' : 'Agent'}
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -472,8 +440,6 @@ export function AssistantChat({
   models,
   settingsFreeOnly,
   defaultModel,
-  mode,
-  onModeChange,
   creating,
   onCreateSession,
   onDelegate,
@@ -502,6 +468,9 @@ export function AssistantChat({
   const [delegating, setDelegating] = useState(false)
   const [pageContext, setPageContext] = useState<PageContext | null>(null)
   const [attachPage, setAttachPage] = useState(true)
+  const [lastMode, setLastMode] = useState<AssistantMode>(
+    session?.agent === 'browser-agent' ? 'agent' : 'ask',
+  )
   const [currentModel, setCurrentModel] = useState<AssistantModelRef | null>(
     session?.model ?? defaultModel ?? null,
   )
@@ -513,8 +482,10 @@ export function AssistantChat({
   }, [session?.model, defaultModel])
 
   useEffect(() => {
-    setAttachPage(mode === 'ask')
-  }, [mode])
+    if (session?.agent) {
+      setLastMode(session.agent === 'browser-agent' ? 'agent' : 'ask')
+    }
+  }, [session?.agent])
 
   useEffect(() => {
     let cancelled = false
@@ -573,16 +544,30 @@ export function AssistantChat({
   const submit = async () => {
     const text = input.trim()
     if (!text || busy) return
+    // One composer: questions stay read-only, tasks run as an agent. The
+    // switch happens before the message is queued so the whole turn (tools
+    // included) uses the right agent.
+    const nextMode = inferMode(text)
+    setLastMode(nextMode)
     if (!sessionId) {
       if (!onCreateSession) return
       setCreateError(null)
       try {
-        await onCreateSession(mode, currentModel, text)
+        await onCreateSession(nextMode, currentModel, text)
         setInput('')
       } catch (err) {
         setCreateError(err instanceof Error ? err.message : String(err))
       }
       return
+    }
+    const nextAgent = agentForMode(nextMode)
+    if (session?.agent && session.agent !== nextAgent) {
+      try {
+        await assistantApi.selectAgent(sessionId, nextAgent)
+      } catch (err) {
+        setCreateError(err instanceof Error ? err.message : String(err))
+        return
+      }
     }
     setInput('')
     await send(promptWithPageContext(text, attachPage ? pageContext : null))
@@ -593,23 +578,20 @@ export function AssistantChat({
   const lastMessage = allMessages[allMessages.length - 1]
   const hasOutput = Boolean(liveText || liveReasoning || liveTools.length)
   const streaming = status === 'streaming' || status === 'sending'
+  const draftIsAgent = Boolean(input.trim()) && inferMode(input) === 'agent'
 
   return (
     <div className={cn('flex h-full min-h-0 flex-col', className)}>
       <header className="flex flex-wrap items-center gap-2 border-border border-b px-3 py-2">
-        <ModeToggle
-          mode={mode}
-          onChange={(next) => {
-            onModeChange(next)
-            if (sessionId) {
-              void assistantApi.selectAgent(
-                sessionId,
-                next === 'ask' ? 'browser-ask' : 'browser-agent',
-              )
-            }
-          }}
-          disabled={busy}
-        />
+        <div className="flex items-center gap-2">
+          <Sparkles aria-hidden className="size-3.5 text-primary" />
+          <span className="font-medium text-[13px]">Assistant</span>
+          {busy ? (
+            <span className="animate-pulse text-[11px] text-ink-2">
+              working…
+            </span>
+          ) : null}
+        </div>
         <div className="ml-auto flex items-center gap-2">
           <ModelPicker
             models={models}
@@ -647,9 +629,9 @@ export function AssistantChat({
               How can I help?
             </h2>
             <p className="mt-1 text-ink-2 text-sm">
-              {mode === 'ask'
-                ? 'Ask about the page in front of you. Ask mode never changes the page.'
-                : 'Describe a task. Agent mode can navigate, click and fill forms in its own tabs.'}
+              Ask a question about the page, or tell me what to do. I answer
+              questions here and switch into browser work on my own when a task
+              needs it.
             </p>
             <div className="mt-4 flex flex-col gap-2">
               {SUGGESTIONS.map((suggestion) => (
@@ -784,11 +766,7 @@ export function AssistantChat({
                 void submit()
               }
             }}
-            placeholder={
-              mode === 'ask'
-                ? 'Ask about this page…'
-                : 'Tell the agent what to do…'
-            }
+            placeholder="Ask about this page, or tell me what to do…"
             rows={1}
             className="max-h-40 min-h-10 resize-none"
             disabled={creating}
@@ -814,7 +792,7 @@ export function AssistantChat({
                   setDelegating(false)
                 }
               }}
-              className={cn(mode !== 'agent' && 'hidden')}
+              className={cn(!draftIsAgent && 'hidden')}
             >
               {delegating ? (
                 <Loader2 className="animate-spin" />
@@ -838,9 +816,9 @@ export function AssistantChat({
         </form>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-2">
           <span>
-            {mode === 'ask'
-              ? 'Read-only: Ask cannot change pages.'
-              : 'Agent works in agent-owned tabs; sensitive actions ask first.'}
+            {busy && lastMode === 'agent'
+              ? 'Working in its own tabs; sensitive actions ask first.'
+              : 'Questions stay read-only. Tasks switch to a browser agent automatically.'}
           </span>
           {settingsFreeOnly ? (
             <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
