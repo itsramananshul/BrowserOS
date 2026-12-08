@@ -146,7 +146,7 @@ export const ChatFooter: FC<ChatFooterProps> = ({
                 : 'Personal memory is off for this conversation'
             }
             className={cn(
-              'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-medium text-xs transition-all',
+              'flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-medium text-[11px] transition-all',
               memoryEnabled
                 ? 'border-[var(--accent-orange)]/30 bg-[var(--accent-orange)]/10 text-[var(--accent-orange)]'
                 : 'border-border/50 bg-muted text-muted-foreground hover:text-foreground',

@@ -60,7 +60,7 @@ export const ChatAccessModeToggle: FC<ChatAccessModeToggleProps> = ({
         <button
           type="button"
           className={cn(
-            'group flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-medium text-xs transition-all',
+            'group flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-medium text-[11px] transition-all',
             accessMode === 'full'
               ? 'border-[var(--accent-orange)]/30 bg-[var(--accent-orange)]/10 text-[var(--accent-orange)]'
               : 'border-border/50 bg-muted text-muted-foreground hover:text-foreground',
@@ -69,10 +69,10 @@ export const ChatAccessModeToggle: FC<ChatAccessModeToggleProps> = ({
         >
           <Icon className="h-3 w-3" />
           <span>{current.label}</span>
-          <ChevronDown className="h-3 w-3 opacity-70" />
+          <ChevronDown className="h-2.5 w-2.5 opacity-70" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-64">
+      <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuLabel>Access mode</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={accessMode}

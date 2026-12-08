@@ -47,16 +47,18 @@ export const ChatModelSelector: FC<ChatModelSelectorProps> = ({
         <button
           type="button"
           className={cn(
-            'group inline-flex max-w-40 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-foreground transition-colors hover:border-[var(--accent-orange)]/40 hover:bg-muted/50 data-[state=open]:border-[var(--accent-orange)]/50 data-[state=open]:bg-accent',
+            'group inline-flex max-w-32 cursor-pointer items-center gap-1 rounded-lg border border-border px-1.5 py-0.5 text-foreground transition-colors hover:border-[var(--accent-orange)]/40 hover:bg-muted/50 data-[state=open]:border-[var(--accent-orange)]/50 data-[state=open]:bg-accent',
           )}
           title="Change model for this conversation"
         >
-          <Cpu className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium text-xs">{currentLabel}</span>
-          <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          <Cpu className="h-3 w-3 shrink-0 text-muted-foreground" />
+          <span className="truncate font-medium text-[11px]">
+            {currentLabel}
+          </span>
+          <ChevronDown className="h-2.5 w-2.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>Model</DropdownMenuLabel>
         {isLoading ? (
           <DropdownMenuItem disabled>Loading models…</DropdownMenuItem>
