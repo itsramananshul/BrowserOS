@@ -1,5 +1,284 @@
 # Progress
 
+## Current product surface (2026-12-07): native-first
+
+The product is now the native BrowserOS stack: `apps/app` (WXT extension) and
+`apps/server` (Bun/Hono, AI SDK `ToolLoopAgent`, browser MCP tools, ACP runtime).
+The claw layer (`apps/claw-app`, `apps/claw-server`, managed OpenCode) stays on
+the branch but is not built or loaded, and free-only/zero-cost mode is no longer
+part of the product. The installed BrowserClaw under
+`AppData\Local\BrowserClaw` was never modified.
+
+### Native phases completed
+
+- **Phase 0 — native surface.** The fork runs `apps/app` with
+  `--disable-browseros-server` and the native server on 9215 (CDP 9310). The
+  side panel opens on demand (Alt+A / toolbar); runs continue server-side while
+  the user browses.
+- **Phase 1 — one picker, pinned parallel conversations, modes.** The side panel
+  lists native LLM providers and every connected ACP agent (Claude Code, Codex,
+  Gemini via `gemini --acp`, OpenCode via `opencode acp`, custom ACP). ACP
+  models load lazily and are cached (`/agents`). Each conversation is pinned to
+  its own target; several run concurrently. Modes are auto / manual / full
+  access (full default, no per-action prompts); manual acts only on explicit
+  orders.
+- **Phase 2 — page awareness.** Every submit carries the active tab's visible
+  text, headings and metadata; `@` mentions any tab in the window with the same
+  extraction. The AX tree is still fetched only when the agent acts. Page text
+  stays inside the existing untrusted-data delimiters; the injection sanitizer
+  is unchanged.
+- **Phase 3 — personal memory.** Notes, conversation summaries, FTS retrieval,
+  provenance chips, search/pin/delete, independent notes/history settings and a
+  per-conversation toggle, all in the native SQLite DB (migrations 0015-0016).
+  Incognito turns (`persist: false`) skip both retrieval and extraction.
+- **Phase 4 — phone control.** Migration 0017 adds `remote_devices` and
+  `remote_settings`. `GET /remote` serves a self-contained phone page; pairing is
+  opt-in, codes are six digits, single-use and expire in five minutes; the code
+  dies after 10 wrong attempts. Tokens are stored as SHA-256 hashes only. The
+  phone talks to an allowlisted proxy (`/remote/api/*`) that re-issues calls to
+  loopback with the extension Origin, so the existing `/chat` protocol and
+  origin checks are reused unchanged. Settings → Phone control shows the LAN
+  URLs, QR, code and paired devices, and can revoke.
+- **Phase 5 — glow.** Both LLM and ACP turns call
+  `ConversationRuns.start` before branching, so `/chat/panels` assignments and
+  the existing glow overlay cover every run. Verified live: the overlay appeared
+  264 ms after send and cleared when the run finished.
+- **Phase 6 — verification.** See the evidence section below.
+
+### Native verification (2026-12-07, fork CDP 9310, native server 9215)
+
+- `bun run typecheck` (monorepo) — PASS for all packages.
+- `biome check` on every changed/new file — clean.
+- Server: `test:api` 300 pass / 4 fail — all four failures are pre-existing
+  `probeAgent.test.ts` assertions about npx launcher strings on Windows.
+  `test:agent` 246 pass / 0 fail. Remote and memory suites: 12 and 17 pass; the
+  combined run was 29 pass / 0 fail.
+- App: 66 of 67 test files pass; the failure is the pre-existing
+  `archiveSourceMaps` test, which needs the `wxt` package resolved inside the
+  test runner.
+- `bun run lint` still reports repo-wide CRLF formatting noise (2,401 errors
+  across untouched files); changed files are clean. `bun run test:main` fails
+  before running tests because its integration helper cannot start its own
+  browser on this machine (CDP port 53600 timeout). `build:server` and
+  `build:server:test` stop at the release gate because `POSTHOG_API_KEY` and
+  `SENTRY_DSN` are not set in this environment; `build:agent` succeeds.
+- Memory live: an explicit note was created, pinned, retrieved by an ACP turn
+  ("from memory you prefer direct, concise answers"), and counted
+  (`useCount` 1); retrieval was skipped with the memory switch off and with
+  `persist: false`; the note was deleted through the UI.
+- Phone live over the LAN address `http://10.66.252.196:9215`: page 200
+  (`text/html`), `/remote/` 302 to `/remote`, public status one bit; trusted
+  settings/pairing/QR worked (`image/svg+xml`, 240 px); pairing returned a
+  64-char token and the same code failed on reuse; bearer calls reached
+  `/remote/api/conversations`, `/providers`, `/agents`; `/providers/default`
+  returned 404; revoking the device turned the token into 401; only hashes were
+  stored. The phone page itself was then driven at 390x844 in the fork:
+  pairing → conversation list → open pinned Claude conversation → send →
+  streamed answer. A physical phone on the LAN was not available; that step
+  remains for the owner.
+- Glow live: a contextual panel for the IANA tab started an ACP run; the overlay
+  and stop button appeared on that tab and were removed at completion.
+- Settings UI: `/settings/remote` renders the toggle, LAN addresses, QR, code,
+  expiry and the empty/paired device list; verified by screenshot.
+- Fork limitation: no LLM provider is configured there (only Claude Code ACP),
+  so LLM-target turns and automatic memory extraction were covered by unit
+  tests, not live runs.
+
+### Roo rename, saved agent selection, phone screen view (2026-12-07)
+
+- Rebranded the user-visible extension surface to **Roo** (Kangaroo): manifest
+  name "Roo Assistant", toolbar title "Ask Roo", side panel/app/new-tab titles,
+  settings sections (Roo Assistant, Roo Agents, Roo Memory, Roo Connect, Roo
+  Browser, Roo Labs), onboarding and error copy, MCP server heading, features
+  page, and the server's agent identity (`You are Roo`) and phone page/manifest.
+  The orange accent is unchanged. The logo is the owner's artwork, replaced a
+  second time with `Cheerful Panda with Bamboo Leaves.png`: a square crop around
+  the face (8% margin) is written to `apps/app/assets/roo_logo.png` at 512 px,
+  and the 16/32/48/96/128 manifest icons are that same square scaled down. The
+  sidebar mark uses `object-contain`, because the collapsed rail constrains the
+  image's width and `object-fit: fill` was squashing the earlier wide artwork
+  from 48x32 into 27x32; the square logo now renders 32x32 in the rail and
+  beside the "Roo" wordmark. The extension was rebuilt and reloaded through
+  `chrome://extensions`, and both states were confirmed by screenshot. The name
+  stays **Roo** (a Pando rename was requested and then withdrawn).
+- Removed the BrowserOS/claw promo banners from the home and MCP settings pages,
+  the marketing starter prompts, and the external About/Docs links.
+- Agent selection persistence is server-side (`/providers/default`). Model
+  choice remains conversation-scoped.
+- Fixed the path that kept resetting the saved agent: restoring an existing
+  conversation in the new-tab surface called the persisting `selectChatTarget`,
+  so opening an old chat wrote its agent back as the default for every new one.
+  Restore now pins the view to the conversation's own agent
+  (`showConversationTarget`) without saving, and starting a new chat drops the
+  pin so the saved default returns. Verified with app typecheck, the 74
+  chat-module tests (one stale starter-prompt expectation updated to the new
+  copy) and `build:agent`, then live: with Codex saved as the default, opening a
+  Claude conversation in the new-tab surface showed "Claude Code / Agent
+  default" in the panel while `providers.is_default` stayed on Codex.
+- Tab policy (owner report: it opened tabs for work that belonged in the
+  current tab): the server prompt now says to do the work in the current tab by
+  default, to open a new tab only when the user asks or the task genuinely needs
+  several pages at once, and never one per step, search or retry. The New Tab
+  origin still opens one working tab, because the active page there is the chat
+  UI itself.
+- Phone screen view: `GET /remote/screen/tab` captures the active tab through
+  the shared BrowserSession; `GET /remote/screen/desktop` runs one long-lived
+  ffmpeg gdigrab encoder (3 fps, 1280 px wide, idle stop after 30 s) and serves
+  the newest JPEG. Both sit behind the paired-device bearer gate; the phone page
+  gains a Screen button with a Tab / Whole screen switch. Verified live in the
+  fork: tab frame 2202x1455, desktop frame 1280x1340, 401 without a token, and
+  the paired test device was revoked afterwards.
+
+### Document creation tools (2026-12-07)
+
+- Added two browser-MCP tools, so they reach the agent in every mode and any
+  MCP client connected to the server:
+  - `document_pdf` takes HTML (a full document or a body fragment) plus an
+    optional filename, paper size and orientation. It renders in a throwaway
+    background tab (`about:blank` + `Page.setDocumentContent`), waits for fonts
+    and in-flight images, prints with `Page.printToPDF`, closes the tab, and
+    saves a user-named PDF.
+  - `document_pptx` takes a deck title, optional subtitle, and slides
+    (`title`, `bullets`, `notes`); it builds a 16:9 `.pptx` with `pptxgenjs`
+    (title slide plus one slide per entry, slide numbers, speaker notes).
+  - Both write into the BrowserOS `tool-output` directory
+    (`BROWSEROS_DIR/tool-output`) with the requested filename and return the
+    absolute path; collisions get a numeric suffix instead of a random name.
+    The existing `pdf` tool still prints a page the browser is already on.
+  - The `pptxgenjs` dependency moved from `apps/server` to
+    `packages/browser-mcp`, the package that owns the tool.
+- Evidence: `packages/browser-mcp` typecheck clean and 55 tests pass (the
+  structured-contract test now pins both tools' structured keys); the restarted
+  server's `tools/list` includes both names; live MCP calls produced a
+  20,800-byte PDF (`%PDF-1.4`) and a 59,530-byte three-slide deck whose archive
+  holds three `ppt/slides/slideN.xml` parts. The probe files were deleted after
+  validation.
+
+### Faster turns: prewarm and host Bun (2026-12-07)
+
+Measured first before changing anything: a warm ACP turn was already fast
+(headers 16 ms, first text 489 ms, ~3.2 s total for "ok", which is mostly model
+latency). The delay was the CLI cold start on the first message of every new
+conversation: ~4–5 s for spawn, ACP initialize, `session/new` and the MCP
+handshake.
+
+- **Prewarm.** `POST /chat/:conversationId/warm` (`WarmChatRequestSchema`, no
+  message/history) starts the ACP process for a fresh conversation ahead of the
+  first send. `AcpAgentRuntime.warm()` shares `beginSession()` with real turns,
+  so the warmed policy fingerprint (mode, model, working directory, tool lease,
+  browser context) matches the first turn and the process is reused; a turn
+  that races a warm awaits it instead of spawning twice, and a warm is skipped
+  while a turn is active. The panel calls it 400 ms after a fresh ACP
+  conversation is ready (`buildSidepanelWarmRequest` + effect in
+  `chat-session.hooks.ts`), reusing the first turn's tool lease. Best-effort: a
+  failure only means the send cold starts.
+- **Host Bun launcher.** When no bundled Bun exists, the launcher now prefers a
+  `bun` on the host PATH over `npx` (`host-bun` source; same `bun x --package`
+  invocation the packaged path uses). `bun x` resolves the cached adapter in
+  ~0.12 s where `npx` re-resolves in ~1.66 s.
+- **Evidence (live, fork CDP 9310, native server 9215).** Without a warm, cold
+  headers took ~4.4–4.9 s via npx and ~3.1 s after the host-Bun change. With a
+  warm: `POST /chat/:id/warm` → 200 `{"warmed":true}` in 3.65 s (background),
+  then the first send returned headers in 34 ms and first text in 720 ms. The
+  panel was reloaded with the new build and a codex-acp process appeared at the
+  moment the fresh panel opened, confirming the client trigger end to end.
+- **Tests.** `acp-agent-runtime.test.ts` decodes the Windows launcher payload
+  before asserting Codex config, so the assertion holds on both platforms.
+  `chat-service-acp.test.ts` now covers the prewarm path: it starts the runtime
+  with the same agent overrides, read-only flag and lease a first turn uses,
+  reuses that one lease for the turn, and does nothing for a missing agent
+  definition. Chat route/service suites: 22 pass / 0 fail. The remaining
+  failures are environmental or pre-existing: the SQLite test's `EBUSY`
+  temp-dir cleanup on Windows, and the `launcher.test.ts` cases that assert
+  POSIX npx argv while running on Windows.
+
+### Picker preset and claw stop-building evidence (2026-12-07)
+
+- **Gemini preset.** The installed CLI supports ACP (`gemini 0.45.2`,
+  `--acp`), so `POPULAR_ACP_AGENTS` gained a Gemini entry with
+  `suggestedCommand: 'gemini --acp'`. It appears in the "Popular ACP agents"
+  dialog and the add-provider search; consumers fall back to the generic Bot
+  mark because no brand asset exists. App typecheck clean, ai-settings tests
+  110 pass / 0 fail, `build:agent` succeeds. Verified live in the reloaded fork:
+  Settings → AI & Agents shows the configured Gemini agent, and the "Popular
+  ACP agents" dialog lists Gemini first with the `gemini --acp` command.
+- **Claw layer is not built or loaded by the product.** The default `build`
+  script is `build:server && build:agent`; `build:agent` filters only
+  `@browseros/app`; the `build:claw-*`, `dev:claw:*` and claw contract scripts
+  remain opt-in for the retained code. The fork launches with
+  `--disable-browseros-server --disable-browseros-extensions` and
+  `--load-extension=<apps/app dist/chrome-mv3>`, so only the native extension
+  is loaded. No claw file was edited by this work.
+- **Open items.** A physical phone on the LAN is the owner's step; the LAN URL,
+  QR, bearer proxy, screen view and the 390x844 mobile flow were verified in
+  the fork. Windows app packaging stays deferred until this surface ships, as
+  the goal states.
+
+### Roo onboarding copy and Windows package (2026-12-07)
+
+- **First-run questions are Roo's.** The native onboarding WebUI
+  (`apps/app-onboard`) still said "Welcome to BrowserOS", "Preparing
+  BrowserOS", "BrowserOS runs on the provider you bring" and used the old mark
+  in the side rail. The visible copy, the document title and the pinned test
+  expectations now say Roo (`WelcomeStep`, `SetupStep`, `SetupAgentStep`,
+  `ImportStep`, `MacKeychainDialog`, `VisualRail`, `index.html`). App-onboard
+  tests: 84 pass / 0 fail. Identifiers and the `chrome://browseros-onboarding`
+  host stay as they are: the native bridge and URI are part of the browser
+  build. The macOS keychain notice keeps "BrowserOS Helper" because that is the
+  helper process the OS names, not copy we choose.
+- **The prebuilt browser still shows the old copy.** The onboarding page ships
+  as a compiled-in Chromium resource (`resources.pak`/`chrome.dll`), so the new
+  strings only appear after a Neo browser rebuild. Until then the package
+  launcher below is what makes Roo ask the questions.
+- **`Roo Browser` portable package boots.** Earlier runs failed because
+  PowerShell wrote `native.config.json` with a UTF-8 BOM and the server exited
+  with `Sidecar config file error: JSON Parse error: Unrecognized token '﻿'`;
+  the launcher now writes the file with `UTF8Encoding($false)`. It also moved to
+  server 9216 / CDP 9311 so the package can run beside a development fork on
+  9215/9310 instead of losing the port bind.
+- **First run asks Roo's questions instead of the built-in ones.** On a profile
+  with no `Default\Preferences`, the launcher presets
+  `browseros.onboarding_completed`, passes `--no-first-run` (Chromium's
+  first-run flow otherwise replaces the window with the compiled-in setup
+  WebUI), then opens
+  `chrome-extension://bflpfmnmnokmjhmgnolecpppdbdophmk/app.html#/onboarding/ai`
+  once the debug port answers.
+- **Evidence (fresh temp data root, package profile).** Server `/health` =
+  `{"status":"ok","cdpConnected":true}` on 9216; the extension's
+  `chrome.browserOS.getPref('browseros.server.mcp_port')` returns `9216`;
+  CDP 9311 lists the Roo page on `#/onboarding/ai` with no
+  `chrome://browseros-onboarding`; screenshot shows "Set up your agent" / "Roo
+  runs on the provider you bring". Open item: a chat turn with a configured
+  agent inside the package is not yet exercised.
+
+### Model source per CLI and stale prompt tests (2026-12-08)
+
+- **OpenCode model selection.** The panel saved the picked model on the
+  conversation (`conversations.model_id = opencode-go/deepseek-v4.1-flash`) and
+  sent it on the turn, but `opencode acp` runs the model from
+  `~/.config/opencode/opencode.jsonc`, so the retired `nvidia/z-ai/glm-5.3`
+  kept failing with "reached its end of life". The config's `model` and
+  `small_model` now name the same model the panel shows (owner's selection, not
+  a new one). Verified: `opencode run -m opencode-go/deepseek-v4.1-flash`
+  replies `ok`, and a live `/chat` turn on the exact failing conversation
+  streamed `ok` with no model error. Roo cannot override this CLI through ACP;
+  the Codex agent has the same property via `~/.codex/config.toml`.
+- **Prompt tests refreshed.** Three `tests/agent/prompt.test.ts` cases still
+  asserted the pre-rename copy and the old multi-tab paragraph; they now pin
+  the Roo output-file wording and the tab policy the owner asked for (current
+  tab by default, no tab per step, narrate background work). `test:agent`:
+  246 pass / 0 fail. `bun run typecheck`: pass.
+
+### Known pre-existing issue (not fixed here)
+
+`apps/server/src/api/services/chat-service.ts:697` persists an ACP conversation
+in `onFinish` even when the turn asked for incognito (`persist: false`). Memory
+retrieval and extraction already honor the flag; the conversation row still
+appears. This predates the native-first work (blame points at d9d4cb6f52) and is
+reported rather than changed, per the scope rule.
+
+## Claw layer history (retained on the branch, not shipped)
+
 ## Current phase
 Phase 6 (stability and release preparation) — all V1 feature areas now exist;
 hardening, contract codegen, and end-to-end acceptance remain.

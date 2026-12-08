@@ -1,5 +1,41 @@
 ﻿# Architecture (Baseline + Target)
 
+## Current architecture (native-first, 2026-12-07)
+
+```
+Fork Chromium (Neo, CDP 9310, --disable-browseros-server)
+  └─ native extension apps/app (sidepanel, background, glow, page context)
+        │  /chat (AI SDK UI stream), /providers, /agents, /conversations,
+        │  /memory, /remote
+        ▼
+  native Bun server apps/server (9215, MCP in-process, SQLite)
+        ├─ LLM target → ToolLoopAgent + browser-mcp tools
+        └─ ACP target → claude / codex / gemini / opencode / custom process
+        ▲
+  paired phone on the LAN (page at /remote, bearer token from QR pairing)
+```
+
+- One run registry (`ConversationRuns`) starts every turn before the LLM/ACP
+  branch, so `/chat/panels`, parallel pins and the glow overlay are shared.
+- Page context is extracted by a content script at send time and carried in the
+  existing `browserContext`; the server renders it inside the untrusted block.
+- A fresh ACP conversation is prewarmed: the panel posts
+  `/chat/:conversationId/warm` while the user composes, and `AcpAgentRuntime`
+  builds the same policy the first turn will ask for, so the turn reuses the
+  already-started CLI process instead of paying the cold start. The launcher
+  prefers a bundled Bun, then a host `bun x`, and only then `npx`.
+- Memory lives in the same native SQLite DB (`memory_notes`,
+  `conversation_summaries`, `memory_settings`, FTS) and is injected before the
+  turn; used note ids are recorded on the assistant message.
+- Phone access is a separate module mounted before the blanket origin
+  middleware: public page/manifest/status/pair, bearer-gated `/remote/api/*`,
+  and extension-only settings/devices. The proxy allowlists paths and re-issues
+  them to loopback with the extension Origin, so no existing route is exposed.
+- The claw layer (`apps/claw-app`, `apps/claw-server`, managed OpenCode) is kept
+  on the branch for history but is not built or loaded by the product.
+
+## Claw baseline (retained, not shipped)
+
 ## Baseline (inspected)
 
 ### Repo / runtime

@@ -16,6 +16,7 @@ import { productRepositoryUrl } from '@/lib/constants/productUrls'
 import { ProviderIcon } from '@/lib/llm-providers/providerIcons'
 import type { ProviderType } from '@/lib/llm-providers/types'
 import { cn } from '@/lib/utils'
+import { ChatModelSelector } from './ChatModelSelector'
 
 export interface ChatHeaderProps {
   /** Null while nothing is connected. The header still renders, saying so. */
@@ -27,6 +28,17 @@ export interface ChatHeaderProps {
   hideHistory?: boolean
   /** Lets the full-page chat opt into spacing without changing the sidepanel. */
   className?: string
+  /**
+   * The conversation's model choice, present only when the selected target is
+   * a CLI agent. Omitted entirely for LLM providers, whose model is fixed by
+   * their configuration.
+   */
+  acpModel?: {
+    agentId: string
+    modelId?: string
+    defaultLabel?: string
+    onModelChange: (modelId: string | undefined) => void
+  }
 }
 
 export const ChatHeader: FC<ChatHeaderProps> = ({
@@ -37,6 +49,7 @@ export const ChatHeader: FC<ChatHeaderProps> = ({
   hasMessages,
   hideHistory,
   className,
+  acpModel,
 }) => {
   const location = useLocation()
   const navigate = useNavigate()
@@ -78,6 +91,15 @@ export const ChatHeader: FC<ChatHeaderProps> = ({
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
           </button>
         </ChatProviderSelector>
+
+        {acpModel && (
+          <ChatModelSelector
+            agentId={acpModel.agentId}
+            modelId={acpModel.modelId}
+            defaultLabel={acpModel.defaultLabel}
+            onModelChange={acpModel.onModelChange}
+          />
+        )}
       </div>
 
       <div className="flex items-center gap-1">

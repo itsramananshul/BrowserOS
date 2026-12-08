@@ -1,5 +1,38 @@
 ﻿# Testing (V1)
 
+## Native-first surface (2026-12-07)
+
+Commands used for the native product, from `packages/browseros-agent`:
+
+- `bun run typecheck` — monorepo; all packages pass.
+- `bunx biome check <changed files>` — changed/new files only. Repo-wide
+  `bun run lint` still shows pre-existing CRLF formatting noise in untouched
+  files, so judge a change on its own files.
+- `cd apps/server && bun run test:api` — 300 pass; four pre-existing failures in
+  `probeAgent.test.ts` assert npx launcher strings that differ on Windows.
+- `cd apps/server && bun run test:agent` — 246 pass.
+- `bun test apps/server/tests/lib/remote apps/server/tests/api/routes/remote.test.ts`
+  — 12 pass; the memory suites add 17 (29 combined).
+- `cd apps/app && bun run test` — 66 of 67 files; the failure is the pre-existing
+  `archiveSourceMaps` test (needs `wxt` resolved in the runner).
+- `bun run build:agent` — pass. `bun run build:server` / `build:server:test`
+  stop at the release gate unless `POSTHOG_API_KEY` and `SENTRY_DSN` are set.
+- `bun run test:main` — its integration helper cannot start a browser on this
+  machine (CDP port timeout), so it fails before assertions.
+
+Live checks used in this round, in the Neo fork (CDP 9310, native server 9215):
+
+1. Memory: create + pin a note, ask an ACP turn to recall it, verify the
+   `useCount`/`lastUsedAt`, repeat with memory off and with `persist: false`,
+   then delete it in Settings → Memory.
+2. Phone: enable remote access from Settings → Phone control, run the QR/code
+   flow, open `/remote?code=...`, pair, list conversations, send from the page,
+   revoke, and confirm the token is rejected.
+3. Glow: open a contextual panel for a real tab, send, and poll the tab for
+   `#browseros-glow-overlay` until the run ends.
+4. Page context: submit from a page and confirm the server prompt carries the
+   visible text/headings block (unit tests cover the renderer).
+
 ## Baseline / smoke (run before/after major changes)
 - cargo test -p claw-server (or targeted modules) for Rust backend.
 - un run typecheck / package tests in packages/browseros-agent as affected.

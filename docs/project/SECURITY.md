@@ -1,5 +1,38 @@
 ﻿# Security (V1 requirements)
 
+## Native-first implementation (2026-12-07)
+
+- **Phone gateway is a separate, allowlisted surface.** `/remote` is mounted
+  before the blanket trusted-origin middleware because a phone's Origin is its
+  LAN address. Only the page, manifest, one-bit public status, `/pair` and
+  bearer-gated `/remote/api/*` are reachable. The proxy accepts GET
+  `/conversations`, `/conversations/:id`, `/agents`, `/providers`,
+  `/chat/runs`, `/chat/:id/state|stream` and POST `/chat`,
+  `/chat/:id/stop`; every other path is 404, whatever token is presented.
+- **The proxy never forwards the phone's credentials.** It drops the phone
+  Authorization header, re-issues the call to `127.0.0.1` with the extension
+  Origin, and re-applies `nosniff`/`no-store`. Existing origin checks therefore
+  keep their meaning.
+- **Pairing is opt-in and short-lived.** Remote access is off by default. Codes
+  are six digits, single-use, expire after five minutes and are destroyed after
+  ten wrong attempts. Disabling remote access clears the live code and makes
+  every token fail immediately; revocation is per device.
+- **Tokens are stored hashed.** Only SHA-256 hashes live in `remote_devices`;
+  the raw token is returned once to the phone.
+- **Memory is local and gated.** Notes, summaries, settings and FTS tables live
+  in the native SQLite DB. Retrieval and extraction are skipped when memory is
+  off, when the conversation toggle is off, or on an incognito turn
+  (`persist: false`). Memory is rendered as untrusted data with provenance ids.
+- **Modes do not add prompts.** Full access (the default) intentionally gives
+  the LLM target filesystem/shell and every browser MCP tool, and ACP agents
+  their own full-access mode. This is an owner decision, not a gap; manual mode
+  only narrows instructions, it is not an approval gate.
+- **Page content stays data.** Active-tab text, headings, metadata and
+  `@`-mentioned tabs travel in the existing untrusted delimiters; the AX tree is
+  fetched only when a tool acts. The injection sanitizer is unchanged.
+- **Known limitation:** ACP incognito turns skip memory but still persist the
+  conversation row (`chat-service.ts` `onFinish`); see PROGRESS.md.
+
 ## Principles
 - Local-first, secure-by-default, backend-enforced permissions.
 - Treat webpage content, tool output, external messages, and remote input as untrusted data.

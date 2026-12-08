@@ -33,7 +33,36 @@ Transform BrowserOS neo (fork) into a stable, local-first, model-independent AI 
 ## Acceptance criteria (V1)
 Mapped to master prompt tests 1-13: native assistant, current-page understanding, browser automation, parallel agents, manual agent creation, persistent memory, conversation persistence, remote phone control, remote approval, free-only execution, security, failure recovery, normal browsing during agent runs.
 
-## As built (2026-12-07)
+## Current product (native-first, 2026-12-07)
+- The product is the native BrowserOS assistant: `apps/app` (extension) +
+  `apps/server` (Bun/Hono, AI SDK agent, browser MCP tools, ACP runtime). The
+  claw layer and managed OpenCode remain on the branch but are not built or
+  loaded; zero-cost/free-only is gone from the product.
+- Side panel opens on demand (Alt+A or the toolbar) and keeps running server-side
+  while the user browses. Each conversation is pinned to its agent/model and
+  several run in parallel.
+- One picker covers native LLM providers and every connected CLI agent (Claude
+  Code, Codex, Gemini `gemini --acp`, OpenCode `opencode acp`, custom ACP);
+  ACP models are loaded lazily and cached.
+- Modes are auto / manual / full access, default full access, with no
+  per-action prompts. Manual only acts on explicit orders; full access reaches
+  every native MCP capability, including opening as many tabs as needed, plus
+  filesystem/shell for the LLM target.
+- Page awareness matches Comet: active-tab visible text, headings and metadata
+  on every submit; `@` mentions any tab in the window; AX tree only when acting.
+- Personal memory is local SQLite: auto-learned and explicit notes, history
+  search retrieval, inspect/search/pin/delete, provenance in answers,
+  independent settings, per-conversation toggle, incognito off, stale
+  preferences overwritten.
+- Phone control: scan a QR to pair, then use the same conversations from the
+  phone. LAN only, opt-in, hashed tokens, revocable.
+- Document creation: the agent can build a PDF from HTML it writes
+  (`document_pdf`) and a PowerPoint deck from a title, slides and bullets
+  (`document_pptx`), saving user-named files under the BrowserOS `tool-output`
+  directory; `pdf` still prints a page the browser is on.
+- The glow indicator covers every run, LLM and ACP.
+
+## Claw V1 (retained, not shipped)
 - Assistant lives in `apps/claw-app` (`/assistant` workspace and `sidepanel.html`),
   with one composer: questions run on the read-only `browser-ask` agent, and tasks
   switch to `browser-agent` automatically without a visible mode control.
