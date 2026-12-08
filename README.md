@@ -8,6 +8,8 @@ Roo is built on [BrowserOS neo](https://github.com/browseros-ai/BrowserOS). The 
 shell is Chromium; the assistant is a native extension plus a local Bun server, so
 conversations, memory and tool activity stay on your computer.
 
+![Roo home screen: "What should your agent work on next?" with the provider picker and a running agent](docs/images/roo/home.png)
+
 ## What it does
 
 - **One picker over everything you have connected.** Native model providers (OpenAI,
