@@ -9,6 +9,91 @@ the branch but is not built or loaded, and free-only/zero-cost mode is no longer
 part of the product. The installed BrowserClaw under
 `AppData\Local\BrowserClaw` was never modified.
 
+### Packaging: Windows installer and macOS kit (2026-12-08)
+
+- **Windows installer.** `packaging/windows/roo.iss` (Inno Setup 6) packages the
+  portable `C:\Users\akans\Roo` folder into a per-user installer: no admin
+  rights, installs to `%LOCALAPPDATA%\Programs\Roo`, Start menu shortcut and an
+  optional desktop shortcut, license page from the repo `LICENSE`. The
+  rebranding backups (`*.roo-original`, `*.roo-prev`, `*.roo-branded1`,
+  `*.orig2`, `*.browseros-original`) and local `data\` / logs are excluded.
+  `packaging/windows/build-installer.ps1` finds ISCC and builds
+  `output\RooSetup-0.0.169.exe`. After the exclusion fix the installer is
+  170.9 MB (it was 342.6 MB when the backups were included).
+- **Installer test.** Silent install to a temp directory (`/VERYSILENT`,
+  desktop icon task off): exit 0; `chrome.exe`, the Chromium payload,
+  `roo.crx` + `bundled_extensions.json`, the native server exe, `Roo.vbs`,
+  `launch.ps1` and `README.md` all present; zero backup files; Start menu
+  shortcut and HKCU uninstall key created. Silent uninstall: exit 0; program
+  directory, shortcut and uninstall key removed; `%LOCALAPPDATA%\Roo` left
+  untouched, as intended.
+- **User guide.** `C:\Users\akans\Roo\README.md` was rewritten as the shipped
+  user guide (install, first run, panel and modes, page context and `@` tabs,
+  parallel conversations, memory, phone control, ports, data locations, CLI
+  caveats, troubleshooting, extension install mechanism). The same text is in
+  `docs/project/USER_GUIDE.md`.
+- **macOS kit.** `packaging/macos/build-macos.sh` builds an arm64 DMG from the
+  official BrowserOS neo **0.52.1.1** build on BrowserOS's CDN
+  (`cdn.browseros.com/releases/browserclaw/0.52.1.1/macos/`,
+  `BrowserOS_neo_v0.52.1.1_arm64.dmg`, Chromium 155.0.8318.26). That is the
+  same build the Windows package ships; the public GitHub
+  `nightly-browserclaw` release is frozen at 0.49.2/Chromium 148, which is why
+  the Mac previously showed an older browser with BrowserOS marketing. Verified
+  from the 0.52.1.1 DMG itself: the app is `BrowserOS neo/BrowserOS neo.app`
+  (LSMinimumSystemVersion 13.0); the extension catalog id lives exactly once
+  in `Contents/Frameworks/BrowserOS neo Framework.framework/Versions/155.0.8318.26/BrowserOS neo Framework`
+  (277,640,656 bytes, arm64); bundled extensions sit in
+  `Versions/Current/Resources/browseros_extensions/`. The script checks the
+  DMG's SHA-256, replaces the claw id with Roo's, swaps in `roo.crx` and a
+  one-entry `bundled_extensions.json` (0.0.162), installs four prebuilt paks
+  (`resources.pak` About row/link, both theme logos, `en.lproj/locale.pak`
+  name strings) after verifying each untouched original against
+  `assets/paks/manifest.json`, sets the app name/icon to Roo (new `Roo.icns`
+  plus an `AppIcon.xcassets` for `actool` when available), turns the Sparkle
+  keys off, removes `BrowserClawServer`, adds the darwin-arm64 native server
+  (the zip stores the binary without the exec bit, so the script chmods it),
+  adds a bash launcher with the same ports/flags as Windows, ad-hoc signs
+  everything, and wraps it in an AppleScript `Roo.app` that runs the launcher.
+  Output: `packaging/macos/dist/Roo-0.0.169-arm64.dmg`.
+  **Executed on the owner's Mac (Apple Silicon, macOS 27.3) for 0.0.169.** The
+  build, install, first run and verification all ran there; see the 0.0.169
+  section below for what was fixed as a result.
+
+## 0.0.169 — what the Mac run uncovered
+
+Four separate defects surfaced only when the kit was actually run on macOS. All
+four are fixed, and each one is now guarded by a check rather than by care:
+
+1. **DMG layout.** The nightly feed used to nest the app (`BrowserOS neo/…`); the
+   CDN build for 0.52.1.1 can ship it flat at the volume root. The script now
+   accepts the nested path, the flat path, or any shallow `.app`, and prints
+   `Source app: …` so the layout is visible in the log.
+2. **Pak terminator.** A pak v5 resource table has `resource_count + 1` entries:
+   the last is `{id 0, total file length}`. Preserving those six bytes verbatim
+   makes a rebuild round-trip byte-identically while carrying a stale length, so
+   Chromium aborts with `Data pack file corruption`. `tools/make-paks.py`
+   re-serialises the untouched sources and refuses to write unless every byte
+   matches, then writes the true length. All four pak hashes were re-pinned.
+3. **Server artifact skew.** `roo.crx` and the darwin-arm64 server zip are built
+   from the same tree; shipping a server older than the extension made the panel
+   ask `GET /agents/:agentId/models` and get a 404, rendered as "Couldn't load
+   models". The server is rebuilt (`bun scripts/build/server.ts
+   --target=darwin-arm64 --ci`) and `build-macos.sh` pins `SERVER_ZIP_SHA256`.
+4. **Origin allowlist.** The shipped 0.52.1.1 server binary hardcodes BrowserOS's
+   extension origin, so every panel request got `403 ForbiddenOrigin` ("origin
+   not allowed"). The launcher now exports
+   `BROWSEROS_TRUSTED_ORIGINS=chrome-extension://ljjkjdepjbhlhpenddldhcilghgpbjhl`;
+   the rebuilt server hardcodes Roo's id itself. Foreign origins still get 403.
+
+Plus three packaging-quality fixes: the outer applet had no `CFBundleIdentifier`
+(Spotlight could not find it) and was a background-only app, so it now uses
+`com.roo.app` with `LSUIElement=false`; the icon key `CFBundleIconName=applet`
+resolved to the generic AppleScript scroll inside `Assets.car` and outranked the
+Roo icns, so the bundle now points at `RooIcon.icns` and the stale `Assets.car`
+is deleted; and the Claude/Codex ACP adapters are warmed at launch because they
+come from the npx cache, not from the bundle.
+
+
 ### Native phases completed
 
 - **Phase 0 — native surface.** The fork runs `apps/app` with
@@ -269,13 +354,370 @@ handshake.
   tab by default, no tab per step, narrate background work). `test:agent`:
   246 pass / 0 fail. `bun run typecheck`: pass.
 
-### Known pre-existing issue (not fixed here)
+### Packaged Windows app: Roo installs its extension itself (2026-12-08)
 
-`apps/server/src/api/services/chat-service.ts:697` persists an ACP conversation
-in `onFinish` even when the turn asked for incognito (`persist: false`). Memory
-retrieval and extraction already honor the flag; the conversation row still
-appears. This predates the native-first work (blame points at d9d4cb6f52) and is
-reported rather than changed, per the scope rule.
+- **The package is a real install, not a developer load.** `C:\Users\akans\Roo`
+  mirrors a Chromium install (`app\chrome.exe` + `app\155.0.8318.26\`) and ships
+  `server\resources` beside it. The extension is bundled as an external-component
+  CRX (`browseros_extensions\roo.crx` + `bundled_extensions.json`), so Chromium
+  installs it at startup with developer mode off and no `--load-extension`. The
+  launcher only passes `--user-data-dir`, the ports and
+  `--browseros-extensions-url=about:blank`.
+- **The compiled catalog had to be taught Roo's id.** The installer only accepts
+  ids from the catalog compiled into `chrome.dll` (`browseros_constants.h`), so
+  the BrowserClaw catalog id was replaced in place with Roo's
+  `ljjkjdepjbhlhpenddldhcilghgpbjhl` (one occurrence, verified). The agent and
+  bug-reporter ids are untouched; this build is compiled as the BrowserClaw
+  product, so `--browseros-product` has no effect and the patch is what selects
+  the bundled extension.
+- **Identity is pinned in source.** `apps/app/wxt.config.ts` carries the key that
+  produces that id and no `update_url` (an update URL would let Chromium replace
+  the bundled copy from the BrowserOS CDN); `cors.ts` accepts the same origin.
+  Tests, `scripts/dev/inspect-ui.ts` and the test-ui skill use the new id; the
+  focused server suites are 29 pass / 0 fail.
+- **Server build.** The packaged `browseros_server.exe` is
+  `bun scripts/build/server.ts --target=windows-x64 --ci`, which inlines
+  `NODE_ENV=production`; the development build's pino-pretty console transport
+  otherwise fatals at startup.
+- **Verified in the package on 9216/9311, fresh profile.** The extension appears
+  under `Extensions\ljjkjdepjbhlhpenddldhcilghgpbjhl\0.0.161_0`; onboarding opens
+  on "Set up your agent"; the side panel opens; the picker lists Claude Code,
+  Codex, OpenCode and Gemini; an OpenCode conversation answered; Settings renders
+  and the GitHub link points at `itsramananshul/Roo`; closing the browser stops
+  the server. Claude Code's ACP turn returned `API Error: 401 Invalid
+  credential` — that is the CLI's local auth, not the package; OpenCode was used
+  to prove the chat path.
+
+### Roo 0.0.162: BrowserOS copy removed from the extension (2026-12-08)
+
+- **Visible BrowserOS wording is gone from the shipped extension.** The four
+  places a user could read it now say Roo: the provider-loading alert in
+  `BrowserOsAiPane`, the CLI note in `NewCodingAgentDialog`, the MCP
+  description in `MCPServerHeader`, the shortcuts dialog, and the diagnostics
+  product name and versions row in `packages/diagnostics/src/contract.ts`.
+  Banner alt text follows. Only identifiers (`BrowserOSAdapter`, the
+  `browserOS` API) and the retained promo components keep the old word; those
+  components are not rendered anywhere. The extension version is 0.0.162.
+- **Repack and install.** Built with `bun run build:agent`, staged and packed
+  with the Roo key (`chrome.exe --pack-extension … --pack-extension-key
+  roo-extension.pem`), `roo.crx` and `bundled_extensions.json`
+  (`external_version` 0.0.162) replaced in both `browseros_extensions` folders,
+  the app restarted, and the profile moved to `Extensions\ljjk…\0.0.162_0` by
+  the browser itself — still no developer mode. A scan of the installed bundle
+  finds no `BrowserOS` text outside identifiers.
+- **Live re-checks after the repack.** Side panel renders with the OpenCode
+  picker, Full access and Memory; the `@` popover lists `Example Domain
+  https://example.com/`; incognito (`persist: false`) answers "NO MEMORY." and
+  leaves a pinned note's `useCount` at 0. The pre-existing onFinish persistence
+  of a conversation row for `persist: false` still reproduced at that point
+  (31 → 32 rows); it was fixed the same day (see "Incognito ACP turns" below).
+
+### Live checks in the packaged app (2026-12-08)
+
+Run against `C:\Users\akans\Roo` on 9216/9311, not the fork:
+
+- Full-access turn: OpenCode opened `https://example.com` in a new tab through
+  the tab tool and read its title back.
+- Memory round-trip: `POST /memory/notes` stored a preference, pinning it and
+  asking the agent made it answer from the note, and the note's `useCount` grew
+  to 1 (`lastUsedAt` set), then `DELETE` removed it. With `memoryEnabled: false`
+  the block was absent. `memory.test.ts` + `remote.test.ts`: 9 pass.
+- Page context: a turn with `browserContext.activeTab.page` plus a second tab in
+  `selectedTabs` was answered from both page blocks. `tabs[]` alone is a list,
+  not page content — page blocks render for the active tab and selected
+  (mentioned) tabs, which is the @-mention path.
+- Phone pairing: `POST /remote/pairing` returned a 6-digit code,
+  `/remote/pairing/qr.svg` rendered it, `POST /remote/pair` issued a token; the
+  unauthenticated proxy answered 401 and revoking the test device kept it 401.
+  The paired `iPhone` device and the Tailscale LAN URL are present in
+  `/remote/settings`, so the real-phone session recorded earlier is still live.
+- Mode policy: `ai-sdk-agent-filesystem.test.ts` + `prompt.test.ts` — 41 pass;
+  auto withholds filesystem writes and the shell, manual keeps the toolset and
+  is prompt-level.
+- `bun run typecheck` passes on a rerun (the earlier `TS2589` in
+  `@browseros/server` did not reproduce); `apps/server` also passes alone.
+
+### Incognito ACP turns no longer persist a conversation row (2026-12-08)
+
+The ACP `onFinish` branch of `chat-service.ts` persisted unconditionally; it now
+applies the same guard as the LLM path: `shouldPersist(request)` plus a finished
+turn (`!isAborted` and an assistant reply at the end of history). Memory was
+already gated. `chat-service-acp.test.ts` gains "keeps an incognito ACP turn out
+of SQLite", and the packaged app was re-verified live on 9216 with the rebuilt
+binary: a `persist: false` OpenCode turn answered `INCOGNITO-OK` and left the
+conversation list at 35, while the next `persist: true` turn added the row (36)
+before it was deleted.
+
+### Full verification pass on Windows (2026-12-08)
+
+- `bun run typecheck` (all packages): pass. `bun run build:agent`: pass.
+  `bun scripts/build/server.ts --target=windows-x64 --ci --no-upload`: pass;
+  the exe replaces `C:\Users\akans\Roo\server\resources\bin\browseros_server.exe`.
+- `apps/server` `test:api`: 307 pass / 0 fail, `test:agent`: 246 pass / 0 fail.
+  Two Windows-only test defects were fixed alongside the incognito change:
+  `mcp-dual-era.test.ts` still expected 17 browser tools (the branch ships 19,
+  including `document_pdf`/`document_pptx`), and `probeAgent.test.ts` created
+  `third_party/bun` where Windows resolves `bun.exe`, then asserted on argv that
+  the bundled launcher carries in a base64url payload.
+- `test:tools`: 256 pass / 0 fail. The filesystem tests assumed POSIX output,
+  not product behavior: find/grep now compare a POSIX spelling of the reported
+  paths, the bash suite checks the temp directory name (Bun's `tmpdir()` is
+  `/tmp/...` under Git Bash while `pwd` prints the Windows path), uses a
+  cmd-builtin loop for the timeout case (`exec sleep` does not exist there),
+  and writes the file without literal quotes, and the tool-output test expects
+  the current Roo message.
+- The remaining suites fail for Windows test-harness reasons, not product
+  behavior: `test:lib` fails on `EBUSY` when an `afterEach` removes a temp
+  directory whose SQLite file was just closed, and on POSIX path/binary
+  expectations; `test:integration` spawns the hardcoded macOS app path and has
+  no Windows override. `test:main` passes everything except the integration
+  helper. Repo-wide `bun run lint` still reports CRLF formatting across the
+  tree; the touched files are format-clean.
+- Phone page over the LAN: `http://100.117.44.112:9216/remote` answers 200 with
+  the PWA manifest, and the page renders correctly at 390×844 with mobile
+  emulation (pair screen, no horizontal overflow). The actual tap-on-phone step
+  remains the one check that needs the physical device.
+- CLI matrix in the packaged app, `persist: false`, full access:
+  - **Claude Code** — `CLAUDE-OK`. The earlier `401 Invalid credential` was the
+    launching shell's `ANTHROPIC_BASE_URL=https://opencode.ai/inference/anthropic`
+    and short key inherited by the app, not a product defect; relaunched with a
+    clean environment it answers.
+  - **OpenCode** — `INCOGNITO-OK`; also drives the browser tools.
+  - **Codex** — reaches the model, then reports the account's own limit
+    ("You've hit your usage limit … Dec 10th"); the default `gpt-6.1-sol` is
+    also not in the account's catalog, while `/agents/:id/models` lists five.
+  - **Gemini** — the installed CLI (0.45.2) answers the ACP probe with "This
+    client is no longer supported for Gemini Code Assist for individuals …
+    migrate to Antigravity"; upstream retired the individual tier, so the picker
+    surfaces that error verbatim.
+- `bun run lint` and line endings: the index stores LF (`git ls-files --eol`
+  shows `i/lf w/crlf`), but `core.autocrlf=true` checks the tree out as CRLF, so
+  biome reports formatting noise on untouched files locally; CI sees LF. Files
+  touched in this pass were normalized to LF and are clean.
+
+### Live re-check of the packaged app (2026-12-08, server 9216, CDP 9311)
+
+Every headline behavior below was re-run against the packaged `C:\Users\akans\Roo`
+build, not the dev fork:
+
+- **Side panel on demand.** No `sidepanel.html` target existed before; after the
+  panel-open call the target appeared as
+  `chrome-extension://ljjkjdepjbhlhpenddldhcilghgpbjhl/sidepanel.html`. The open
+  snapshot shows the target picker ("OpenCode"), the model picker ("Agent
+  default"), the mode selector ("Full access", the default), the Memory toggle,
+  "Attach tabs (@)", a workspace-folder picker and the composer.
+- **Models loaded lazily and cached.** First `GET /agents/:id/models` took
+  2.63 s (it probes the CLI); the next call took 7 ms and returned the same
+  813-byte list.
+- **Pinned parallel conversations.** Three conversations ran at once — two on
+  OpenCode and one on Claude Code, each pinned to its own agent — and each
+  answered its own exact marker (`PAR3-OPENCODE-A`, `PAR3-OPENCODE-B`,
+  `PAR3-CLAUDE`); the batch took as long as the slowest run (28.9 s), so the
+  other two overlapped it.
+- **Page awareness.** A submit carrying an active-tab snapshot produced both
+  the H1 and the body marker from that page; a second submit carrying a
+  `selectedTabs` entry produced the active tab's H1 and the mentioned tab's H1,
+  proving the `@` path as well.
+- **Glow for every run.** A run on the real active tab made
+  `#browseros-glow-overlay` appear 309 ms after send and removed it when the run
+  finished.
+- **Full access.** A `full` turn opened two tabs, confirmed them, closed them,
+  and answered in one turn with no permission prompt (page count back to its
+  starting set afterwards).
+- **Modes.** `tests/agent/prompt.test.ts`,
+  `tests/agent/ai-sdk-agent-filesystem.test.ts` and
+  `tests/lib/agents/acp/acp-agent-policy.test.ts` — 48 pass / 0 fail — cover the
+  manual wording and the tool sets filtered for the LLM and ACP paths.
+- **Memory.** Settings returned both switches on; an explicit note was created,
+  found through FTS (`?query=Bengaluru`), then deleted and no longer found.
+- **Phone control.** `/remote/status` reports enabled, `POST /remote/pairing`
+  returned a live six-digit code, `/remote/pairing/qr.svg` rendered it (200,
+  `image/svg+xml`, 240 px), `/remote` serves the page, and the device list shows
+  the iPhone paired earlier. The owner's iPhone (`iphone171`) is on the tailnet
+  at `100.111.98.51`; the server listens on `0.0.0.0:9216`. On 2026-12-08 the
+  owner chose to **mark the physical tap as pending**: it stays the one open
+  item and needs his device, at `http://100.117.44.112:9216/remote` (or Settings
+  → Phone control → scan the QR).
+- **Runs continue while browsing.** A turn started for one tab kept running
+  while the visible tab was switched twice, and answered `CONTINUE-OK`.
+- **Claw layer gone from the package.** The launcher passes
+  `--disable-browseros-server` and points the browser at the native server
+  (9216). The stock `BrowserClawServer` directory (41 MB, including
+  `browseros-claw-server.exe`) was removed from `C:\Users\akans\Roo`; a copy is
+  kept outside the package at `C:\Users\akans\roo-claw-backup`. A throwaway
+  headless launch of the packaged `chrome.exe` with a fresh profile then served
+  CDP normally and started no claw process, so the browser does not need it.
+  Four orphaned servers left by earlier packaging tests in `%TEMP%` were
+  stopped, and the installed BrowserClaw was untouched.
+- **Final-tree build gate.** On the committed tree: `bun run typecheck` passes
+  for every package, `bun run build:agent` passes (30.9 s),
+  `bun scripts/build/server.ts --target=windows-x64 --ci --no-upload` completes
+  (`browseros-server-resources-windows-x64.zip`), and `biome check` is clean on
+  every file changed in the last three commits. Repo-wide `bun run lint` still
+  shows only the CRLF checkout noise described above.
+
+### Roo package branding: shell icon, About logo and version row (2026-12-08)
+
+- **Owner report.** With the extension already Roo-branded (0.0.162), the browser
+  shell still showed the poodle in the window and taskbar and the About page
+  still read "BrowserOS - 0.52.1.1" with the BrowserOS logo. Those come from
+  Chromium's own resources, not the extension.
+- **Window and taskbar icon are icon group 0 in `chrome.dll`, not
+  `chrome.exe`.** Patching the exe only changed the file icon. rcedit
+  `--set-icon roo.ico` on a copy of `app\155.0.8318.26\chrome.dll` replaced that
+  group; the other 24 groups (window-control glyphs) were left alone, and the
+  copy was swapped in only after the browser was closed.
+- **About logo is theme resource 14306** (`current-channel-logo@1x`/`@2x`) in
+  `chrome_100_percent.pak` and `chrome_200_percent.pak`. Both packs were rebuilt
+  with the owner's panda PNGs rendered from `roo.ico`'s frames (32 px and
+  64 px).
+- **About version row is hardcoded in `resources.pak` resource 21257** (gzip):
+  `BrowserOS - $i18n{aboutBrowserOSVersion}` became `Roo browser -
+  $i18n{aboutBrowserOSVersion}`. The rest of the page already used Roo strings.
+- **Get help now points at Roo.** The same resource hardcoded the help row to
+  `http://docs.browseros.com/`, which opens the BrowserOS documentation site
+  with its old logo. It now opens
+  `https://github.com/itsramananshul/Roo`. Verified live on the relaunched
+  package: the handler source contains the repo URL and invoking it created a
+  tab at that URL; the stale docs tab was closed.
+- **Safe rebuild.** A pak v5 parser/writer rebuilt each pack from the original,
+  keeping every other resource byte-identical; `*.roo-original` backups sit
+  beside each replaced file. A resource-by-resource comparison after
+  decompression found only the intended difference: `resources.pak` 5,634
+  resources (only 21257), both theme packs 329 resources each (only 14306).
+- **Verified live** on the relaunched package: About shows the panda, "Roo
+  browser is up to date", "Roo browser - 0.52.1.1", "Version 155.0.8318.26
+  (Official Build) (64-bit)" and "Copyright 2026 The Roo browser Authors"; the
+  window and taskbar icons are the panda. Screenshots: `Roo-about.png`,
+  `Roo-window-icon-new.png`, `Roo-taskbar.png`.
+- **Port 9216 fatal.** The error came from an orphaned listener held by a dead
+  process, not the app. `launch.ps1` now stops stale `browseros_server.exe`
+  processes from this package before start and picks free ports from 9216
+  (server) and 9311 (CDP), passing the chosen ports to the browser and the
+  extension; the current run uses 9217/9311 and `/health` returns
+  `{"status":"ok","cdpConnected":true}`.
+- **First-run setup tab.** When no provider or agent is configured, the launcher
+  opens the extension's `onboarding/ai` page once (marker
+  `%LOCALAPPDATA%\Roo\setup-shown`) and writes
+  `{"browseros":{"onboarding_completed":true}}` into the fresh profile's
+  Preferences.
+
+### Roo package branding, pass 2: update prompt, file metadata, built-in onboarding (2026-12-08)
+
+- **The update popup was WinSparkle, not a web page.** `chrome.dll` carries app
+  name "BrowserOS neo", feed `https://cdn.browseros.com/appcast-claw-win.xml`
+  and version 0.52.1.1 under registry `Software\BrowserClaw\WinSparkle`. Left
+  alone it would offer a BrowserOS build (old logo) and install a replacement
+  for Roo. `launch.ps1` now passes `--disable-updates` and
+  `--disable-browseros-server-updater`; the flag is in the live command line
+  (`chrome://version`), no update window appears, and the registry was not
+  edited because it is shared with the installed BrowserClaw.
+- **File metadata.** rcedit set ProductName `Roo`, FileDescription `Roo`,
+  CompanyName `Roo`, LegalCopyright `Copyright 2026 The Roo browser Authors. All
+  rights reserved.` and re-applied `roo.ico` to eight binaries: `chrome.dll`,
+  `chrome_elf.dll`, `chrome_wer.dll`, `eventlog_provider.dll`,
+  `chrome_pwa_launcher.exe`, `notification_helper.exe`, `chrome_proxy.exe` and
+  `Installer\setup.exe` (ProductName/FileDescription `Roo Installer`).
+  `chrome://version` now reads "Roo browser", the Roo copyright and "Roo
+  browser Software Inc"; the window title suffix is "Roo browser".
+- **Built-in onboarding WebUI (`chrome://browseros-onboarding/`) was still fully
+  BrowserOS-branded.** Resources in `resources.pak`: 15000 HTML title, 15002 JS
+  bundle, 15003/15004/15005 icons. Title is now "Roo Onboarding", the heading
+  "Hi, I'm Roo.", the helper "Roo Helper", and the demo copy says "Use Roo ...",
+  "Working in Roo" and "Roo is typing" (the internal `from:"neo"` identifiers
+  and `browserosOnboarding` API names were left untouched). Icons are the Roo
+  panda PNGs. Verified live: title, text and the 128 px panda all render, and
+  the DOM contains no "BrowserOS".
+- **Safe rebuild again.** The pak was rebuilt from the installed branded file
+  with only resource 15002 replaced; the resource-by-resource comparison found
+  exactly one difference. Backups: `resources.pak.roo-branded1` (previous
+  branding pass) and `resources.pak.roo-prev`/`resources.pak.roo-original`.
+- **Audited, no old branding found:** installed extension manifest ("Roo
+  Assistant", "Roo — AI browser assistant"), extension app page and side panel
+  text, `resources.pak` (only the internal i18n key `aboutBrowserOSVersion`),
+  `Locales/en-US.pak`, both theme paks, desktop and Start-menu shortcuts
+  (`Roo.vbs`, `roo.ico`, "Roo browser with the agent side panel").
+- **Known internal strings left alone:** chrome.dll still contains compiled
+  flag descriptions ("BrowserOS Alpha Features", "BrowserOS Keyboard
+  Shortcuts"), the resource-exhaustion dialog ("cannot start BrowserOS neo"),
+  "BrowserOS Agent is installing/updating" and an "Ask BrowserOS" menu label.
+  They are C++ literals in the DLL; an in-place patch would be length-locked and
+  risks corrupting a 340 MB binary, so they were reported rather than edited.
+
+### Native-first verification re-run (2026-12-08)
+
+- **Static checks:** `bun run typecheck` passes. `bun run lint` fails only on
+  pre-existing state in untouched files: 2,278 files checked out CRLF
+  (`core.autocrlf=true`) against the LF config, plus 9 rule errors
+  (`noAssignInExpressions` 1, `noLabelWithoutControl` 2, `useButtonType` 6).
+  The changed code files pass `biome check` with no findings. `test:api` 307 pass, `test:agent` 246 pass,
+  `test:tools` 256 pass. `build:agent` and the Windows `build:server` CI target
+  both pass. `test:main` fails before assertions on the documented macOS-path
+  limitation.
+- **Live in the packaged Roo (9217/9311):** the on-demand side panel opened with
+  OpenCode / Agent default, `Full access` and `Memory`; a submit from the Google
+  results tab was answered `ALRIGHT6TV` with the page URL and text cited in the
+  reasoning (automatic page context, no attach); `#browseros-glow-overlay` and
+  its stop button were present on the controlled tab for the whole run and gone
+  afterwards; `/conversations` shows the new conversation pinned to the OpenCode
+  agent alongside the earlier RUN-A/RUN-B pair; `/agents/<id>/models` loads the
+  OpenCode list lazily and serves the second call from cache in 47 ms; a
+  `persist:false`, full-access ACP turn streamed `LIVE-OK` through `/chat`.
+- **Still pending:** the physical phone pairing test, kept pending by the owner.
+
+### Native-first verification re-run, round 2: memory, modes, reach, pairing (2026-12-08)
+
+- **Memory, explicit path (live):** `POST /memory/notes` stored a test
+  passphrase; `GET /memory/notes?query=` found it; an ACP turn recalled it and
+  the note then carried `useCount:1` and `lastUsedAt` (provenance). The same
+  question with `memoryEnabled:false` did not recall it and did not bump
+  `useCount`. A `persist:false` turn asking to remember a preference added no
+  note. `DELETE /memory/notes/<id>` removed it and the list went empty.
+- **Auto-learning (new):** an ACP-only package now learns through the agent that
+  answered the turn — a short read-only side session on a synthetic
+  conversation, closed afterwards. Live: a remembered preference became an
+  `auto` note, was recalled with `useCount:1`/`lastUsedAt`, and a later "now it
+  is blue" replaced it (the stale teal note was deleted, one note remained).
+  The test note was removed afterwards. An LLM provider still takes priority
+  when one is configured.
+- **Caveats found:** a `persist:false` (incognito) turn wrote nothing to the
+  native store, but the full-access ACP agent wrote the preference into its own
+  workspace `AGENTS.md`/`CLAUDE.md`; both were restored byte-for-byte after the
+  test. An ACP agent's own file access is not sandboxed by incognito in full
+  mode.
+- **Full-access reach (live):** an ACP turn asked to open `example.com` and
+  `example.org` in new tabs opened both and answered `TABS-OK`; the server log
+  for that turn lists all 19 browser MCP tools, including `tabs`, `navigate`,
+  `snapshot`, `act`, `evaluate`, `run`.
+- **Manual mode (live):** the chip switched to Manual; an explicit order
+  ("Open https://example.net in a new tab.") opened the tab, and a hypothetical
+  question in the same mode opened nothing (4 pages before and after).
+- **@-mention (live):** typing `@` opened the ATTACH TABS picker with the
+  current tab listed and selectable.
+- **CLI matrix (live):** all four agents are in the picker. OpenCode and Claude
+  Code work end to end — `CLAUDE-OK` in 28.5 s once the server was restarted
+  without this shell's `ANTHROPIC_BASE_URL`/`ANTHROPIC_API_KEY`/
+  `CLAUDE_CONFIG_DIR`; inherited, they make the ACP child report
+  "Authentication required" (a normal desktop launch has none of them). Codex's
+  default model is not in the account catalog and the account is over quota
+  until Dec 10, 2:53 AM on every model; Gemini's CLI refuses individual accounts
+  upstream (Antigravity migration message). Codex models load lazily (5, first
+  call uncached).
+- **Parallel conversations (live):** two conversations started together both
+  answered (`PAR-A`/`PAR-B`) in 6.3 s wall time and both persisted with their
+  own agent pin.
+- **Claw layer not shipped:** no file under `C:\Users\akans\Roo` matches
+  `claw`; `bundled_extensions.json` lists only `roo.crx` ("Roo Assistant",
+  sidepanel.html); the browser runs with `--disable-browseros-server` so the
+  bundled claw server cannot start; the running server is the native
+  `browseros_server.exe`; Roo's OpenCode processes are `opencode acp` targets,
+  not the claw runtime's managed servers; no free-only/zero-cost UI exists in
+  the shipped extension.
+- **Phone pairing API (live, no physical phone):** pairing code → QR SVG →
+  `POST /remote/pair` token → authenticated `/remote/api/conversations` →
+  device list → revoke → old token 401. The QA device was revoked; the owner's
+  iPhone pairing was left untouched. The physical-phone tap remains pending.
+
 
 ## Claw layer history (retained on the branch, not shipped)
 

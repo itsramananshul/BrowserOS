@@ -35,6 +35,11 @@ gclient.json
 AGENTS.md
 **/resources/binaries/
 
+# Built installers are release assets, not source. Committing them would put
+# ~170 MB per platform into history on every build.
+packaging/windows/output/
+packaging/windows/build.log
+
 packages/browseros/build/tools/
 packages/browseros/build/extensions/
 
